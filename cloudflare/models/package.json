@@ -1,0 +1,11 @@
+{
+  "name": "tocify-models",
+  "private": true,
+  "description": "Cloudflare worker serving PaddleOCR model files for Tocify's OCR page",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.172.1"
+  }
+}
