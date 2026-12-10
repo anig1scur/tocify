@@ -1,0 +1,15 @@
+{
+  // Serves the PaddleOCR model files for the OCR page. Deployed by Cloudflare Workers Builds
+  // (root directory: cloudflare/models). See src/index.js.
+  "name": "tocify-models",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "models.aeriszhu.com", "custom_domain": true }
+  ],
+  "r2_buckets": [
+    { "binding": "MODELS", "bucket_name": "tocify-models" }
+  ],
+  "observability": { "enabled": true }
+}
