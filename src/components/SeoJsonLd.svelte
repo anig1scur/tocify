@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {LOCALES} from '$lib/i18n';
   import { t } from 'svelte-i18n';
 
   export let title: string;
@@ -51,7 +52,9 @@
   
   <link rel="canonical" href={url} />
   <link rel="alternate" hreflang="en" href="{url}" />
-  <link rel="alternate" hreflang="zh" href="{url}?lang=zh" />
+  {#each LOCALES.filter((l) => l.code !== 'en') as l}
+    <link rel="alternate" hreflang={l.code} href="{url}?lang={l.code}" />
+  {/each}
   <link rel="alternate" hreflang="x-default" href="{url}" />
 
   <!-- Open Graph / Facebook -->

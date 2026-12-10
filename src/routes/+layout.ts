@@ -1,16 +1,11 @@
-import '$lib/i18n';
+import {startLocale} from '$lib/i18n';
 
 import {browser} from '$app/environment';
 import {locale, waitLocale} from 'svelte-i18n';
 
 export const load = async ({ url }) => {
   if (browser) {
-    const lang = url.searchParams.get('lang');
-    if (lang === 'zh' || lang === 'en') {
-      locale.set(lang);
-    } else {
-      locale.set(window.navigator.language.startsWith('zh') ? 'zh' : 'en');
-    }
+    locale.set(startLocale(url.searchParams.get('lang')));
   }
   await waitLocale();
 };
