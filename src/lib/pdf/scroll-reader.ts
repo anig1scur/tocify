@@ -149,3 +149,139 @@ export function trackUserScroll(scroller: HTMLElement, onUserScroll: () => void)
     scroller.removeEventListener('scroll', handleScroll);
   };
 }
+
+export function isInView(scroller: HTMLElement, element: Element) {
+  const view = scroller.getBoundingClientRect();
+  const rect = element.getBoundingClientRect();
+  return rect.bottom > view.top && rect.top < view.bottom && rect.right > view.left && rect.left < view.right;
+}
+
+type PointAnchor = { page: number; fx: number; fy: number };
+
+function anchorAtPoint(scroller: HTMLElement, clientX: number, clientY: number): PointAnchor | null {
+  let slot = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-reader-page]') ?? null;
+  if (!slot || !scroller.contains(slot)) {
+    const page = findMostVisiblePage(scroller);
+    slot = page ? getSlot(scroller, page) : null;
+  }
+  if (!slot) return null;
+  const rect = slot.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  return {
+    page: getSlotPage(slot),
+    fx: (clientX - rect.left) / rect.width,
+    fy: (clientY - rect.top) / rect.height,
+  };
+}
+
+function restoreAnchorAtPoint(scroller: HTMLElement, anchor: PointAnchor, clientX: number, clientY: number) {
+  const slot = getSlot(scroller, anchor.page);
+  if (!slot) return;
+  const rect = slot.getBoundingClientRect();
+  scroller.scrollLeft += rect.left + anchor.fx * rect.width - clientX;
+  scroller.scrollTop += rect.top + anchor.fy * rect.height - clientY;
+}
+
+export type PinchZoomOptions = {
+  getScale: () => number;
+  /** Apply the new zoom; resolve once the page has laid out at that zoom. */
+  setScale: (scale: number) => Promise<void> | void;
+  min: number;
+  max: number;
+};
+
+/**
+ * Pinch to zoom the pages, not the web page: trackpad pinch (ctrl + wheel in Chrome, Edge and
+ * Firefox; gesture events in Safari) and two-finger pinch on touch screens. The point between the
+ * fingers stays put while zooming.
+ */
+export function trackPinchZoom(scroller: HTMLElement, options: PinchZoomOptions) {
+  let gestureStartScale = 1;
+  let touchStart: { distance: number; scale: number } | null = null;
+  let pending: { x: number; y: number; scale: number } | null = null;
+  let running = false;
+
+  const clamp = (value: number) => Math.min(options.max, Math.max(options.min, value));
+
+  // Coalesce bursts of events: apply the latest target once the previous layout is done.
+  const zoomTo = (clientX: number, clientY: number, scale: number) => {
+    pending = { x: clientX, y: clientY, scale: clamp(scale) };
+    if (!running) void flush();
+  };
+
+  const flush = async () => {
+    running = true;
+    while (pending) {
+      const { x, y, scale } = pending;
+      pending = null;
+      if (Math.abs(scale - options.getScale()) < 0.001) continue;
+      const anchor = anchorAtPoint(scroller, x, y);
+      await options.setScale(scale);
+      if (anchor) restoreAnchorAtPoint(scroller, anchor, x, y);
+    }
+    running = false;
+  };
+
+  const handleWheel = (event: WheelEvent) => {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    const delta = Math.max(-40, Math.min(40, event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY));
+    const base = pending?.scale ?? options.getScale();
+    zoomTo(event.clientX, event.clientY, base * Math.exp(-delta * 0.01));
+  };
+
+  // Safari's trackpad pinch.
+  const handleGestureStart = (event: Event) => {
+    event.preventDefault();
+    gestureStartScale = options.getScale();
+  };
+  const handleGestureChange = (event: Event) => {
+    event.preventDefault();
+    const gesture = event as Event & { scale: number; clientX: number; clientY: number };
+    zoomTo(gesture.clientX, gesture.clientY, gestureStartScale * gesture.scale);
+  };
+
+  const touchDistance = (touches: TouchList) =>
+    Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+
+  const handleTouchStart = (event: TouchEvent) => {
+    if (event.touches.length === 2) {
+      touchStart = { distance: touchDistance(event.touches), scale: options.getScale() };
+    }
+  };
+  const handleTouchMove = (event: TouchEvent) => {
+    if (!touchStart || event.touches.length !== 2) return;
+    event.preventDefault();
+    const distance = touchDistance(event.touches);
+    if (!touchStart.distance) return;
+    const x = (event.touches[0].clientX + event.touches[1].clientX) / 2;
+    const y = (event.touches[0].clientY + event.touches[1].clientY) / 2;
+    zoomTo(x, y, touchStart.scale * (distance / touchStart.distance));
+  };
+  const handleTouchEnd = (event: TouchEvent) => {
+    if (event.touches.length < 2) touchStart = null;
+  };
+
+  // One finger still scrolls; two-finger pinch inside the pages is ours, not the browser's.
+  const previousTouchAction = scroller.style.touchAction;
+  scroller.style.touchAction = 'pan-x pan-y';
+
+  scroller.addEventListener('wheel', handleWheel, { passive: false });
+  scroller.addEventListener('gesturestart', handleGestureStart);
+  scroller.addEventListener('gesturechange', handleGestureChange);
+  scroller.addEventListener('touchstart', handleTouchStart, { passive: true });
+  scroller.addEventListener('touchmove', handleTouchMove, { passive: false });
+  scroller.addEventListener('touchend', handleTouchEnd, { passive: true });
+  scroller.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+
+  return () => {
+    scroller.style.touchAction = previousTouchAction;
+    scroller.removeEventListener('wheel', handleWheel);
+    scroller.removeEventListener('gesturestart', handleGestureStart);
+    scroller.removeEventListener('gesturechange', handleGestureChange);
+    scroller.removeEventListener('touchstart', handleTouchStart);
+    scroller.removeEventListener('touchmove', handleTouchMove);
+    scroller.removeEventListener('touchend', handleTouchEnd);
+    scroller.removeEventListener('touchcancel', handleTouchEnd);
+  };
+}

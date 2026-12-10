@@ -13,8 +13,10 @@
     captureReaderAnchor,
     findMostVisiblePage,
     getFitScale,
+    isInView,
     restoreReaderAnchor,
     scrollReaderToPage,
+    trackPinchZoom,
     trackUserScroll,
     type PageSize,
     type ReaderAnchor,
@@ -189,6 +191,12 @@
   let readerAnchor: ReaderAnchor | null = null;
   let pageFromScroll = 0;
   let anchorFrame = 0;
+  // Pages that only flash past while scrolling are never queued: drawing starts once a page
+  // has stayed near the view for a moment.
+  const READER_SETTLE_MS = 80;
+  const settleTimers = new WeakMap<HTMLCanvasElement, ReturnType<typeof setTimeout>>();
+  let redrawTimer: ReturnType<typeof setTimeout> | undefined;
+  let pinchAnchorUntil = 0;
 
   let defaultPageSize: PageSize = {width: 595, height: 842};
   let tocDefaultPageSize: PageSize | null = null;
@@ -255,6 +263,8 @@
   }
 
   function releaseReaderCanvas(canvas: HTMLCanvasElement) {
+    clearTimeout(settleTimers.get(canvas));
+    settleTimers.delete(canvas);
     readerRenderControllers.get(canvas)?.abort();
     readerRenderControllers.delete(canvas);
     visibleReaderCanvases.delete(canvas);
@@ -289,7 +299,9 @@
       readingRenderScale = renderScale;
       if (canvas.dataset.renderKey === renderKey) return;
 
-      const bitmap = await renderQueue.enqueue(pageId, instance, localPageNum, pageNum === currentPage ? 0 : 2, {
+      const onScreen = readerScroller ? isInView(readerScroller, canvas) : false;
+      const priority = pageNum === currentPage ? 0 : onScreen ? 1 : 3;
+      const bitmap = await renderQueue.enqueue(pageId, instance, localPageNum, priority, {
         scale: renderScale,
         signal: controller.signal,
       });
@@ -337,7 +349,11 @@
         const canvas = entry.target as HTMLCanvasElement;
         if (entry.isIntersecting && mode === 'single') {
           visibleReaderCanvases.add(canvas);
-          void renderReaderCanvas(canvas);
+          clearTimeout(settleTimers.get(canvas));
+          settleTimers.set(canvas, setTimeout(() => {
+            settleTimers.delete(canvas);
+            void renderReaderCanvas(canvas);
+          }, READER_SETTLE_MS));
         } else {
           releaseReaderCanvas(canvas);
         }
@@ -348,6 +364,16 @@
     readerCanvasesToObserve.clear();
 
     const stopTracking = trackUserScroll(node, handleReaderUserScroll);
+    const stopPinch = trackPinchZoom(node, {
+      getScale: () => pdfState.scale,
+      setScale: async (next) => {
+        pinchAnchorUntil = performance.now() + 300;
+        pdfState.scale = next;
+        await tick();
+      },
+      min: 0.5,
+      max: 2.0,
+    });
     const rememberPlace = () => {
       if (anchorFrame) return;
       anchorFrame = requestAnimationFrame(() => {
@@ -361,6 +387,8 @@
     return {
       destroy() {
         stopTracking();
+        stopPinch();
+        clearTimeout(redrawTimer);
         node.removeEventListener('scroll', rememberPlace);
         if (anchorFrame) cancelAnimationFrame(anchorFrame);
         anchorFrame = 0;
@@ -383,13 +411,19 @@
   async function keepReaderPlace() {
     const anchor = readerAnchor;
     await tick();
+    // A pinch keeps the point under the fingers in place itself.
+    if (performance.now() < pinchAnchorUntil) return;
     if (readerScroller && anchor && mode === 'single') restoreReaderAnchor(readerScroller, anchor);
   }
 
-  // Redraw what is on screen when zoom, panel size or the inserted ToC pages change.
+  // Redraw what is on screen when zoom, panel size or the inserted ToC pages change. Until then
+  // the current pictures are stretched to the new size, so a pinch stays smooth.
   $: if (mode === 'single') {
     readerRenderKey;
-    for (const canvas of visibleReaderCanvases) void renderReaderCanvas(canvas);
+    clearTimeout(redrawTimer);
+    redrawTimer = setTimeout(() => {
+      for (const canvas of visibleReaderCanvases) void renderReaderCanvas(canvas);
+    }, 120);
   }
 
   // Scroll to the page when it is chosen elsewhere: page box, ToC click, keys.

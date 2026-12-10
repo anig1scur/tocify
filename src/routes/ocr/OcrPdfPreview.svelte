@@ -4,13 +4,16 @@
   import { t } from 'svelte-i18n';
   import { Download, Loader2, RotateCw, Upload, ZoomIn, ZoomOut } from 'lucide-svelte';
 
+  import { PREVIEW_MAX_SCALE, PREVIEW_MIN_SCALE } from '$lib/ocr/config';
   import { renderQueue, isRenderCancelled } from '$lib/pdf/render-queue';
   import {
     captureReaderAnchor,
     findMostVisiblePage,
     getFitScale,
+    isInView,
     restoreReaderAnchor,
     scrollReaderToPage,
+    trackPinchZoom,
     trackUserScroll,
     type PageSize,
     type ReaderAnchor,
@@ -88,6 +91,52 @@
   let readerAnchor: ReaderAnchor | null = null;
   let pageFromScroll = 0;
   let anchorFrame = 0;
+  // Pages that only flash past while scrolling are never queued.
+  const SETTLE_MS = 80;
+  const settleTimers = new WeakMap<HTMLCanvasElement, ReturnType<typeof setTimeout>>();
+  let redrawTimer: ReturnType<typeof setTimeout> | undefined;
+  let pinchAnchorUntil = 0;
+
+  // On touch screens a swipe scrolls. Drawing a new box, or moving or resizing one, starts after
+  // holding the finger still for a moment.
+  const TOUCH_HOLD_MS = 350;
+  const TOUCH_SLOP_PX = 10;
+  let touchHold: { pointerId: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  let touchEditActive = false;
+
+  function afterTouchHold(event: PointerEvent, start: () => void) {
+    if (event.pointerType !== 'touch') {
+      start();
+      return;
+    }
+    cancelTouchHold();
+    touchHold = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      timer: setTimeout(() => {
+        touchHold = null;
+        touchEditActive = true;
+        navigator.vibrate?.(8);
+        start();
+      }, TOUCH_HOLD_MS),
+    };
+  }
+
+  function cancelTouchHold() {
+    if (touchHold) clearTimeout(touchHold.timer);
+    touchHold = null;
+  }
+
+  function handleTouchHoldMove(event: PointerEvent) {
+    if (!touchHold || event.pointerId !== touchHold.pointerId) return;
+    if (Math.hypot(event.clientX - touchHold.x, event.clientY - touchHold.y) > TOUCH_SLOP_PX) cancelTouchHold();
+  }
+
+  function endTouchHold() {
+    cancelTouchHold();
+    touchEditActive = false;
+  }
 
   $: readerPageCount = pdfFile && pdfInstance ? pdfPageCount : 0;
   $: readerPages = Array.from({ length: readerPageCount }, (_, index) => index + 1);
@@ -104,6 +153,8 @@
   onDestroy(() => {
     if (pageSizeBumpFrame) cancelAnimationFrame(pageSizeBumpFrame);
     if (anchorFrame) cancelAnimationFrame(anchorFrame);
+    clearTimeout(redrawTimer);
+    cancelTouchHold();
   });
 
   async function loadFirstPageSize(instance: any) {
@@ -136,6 +187,8 @@
   }
 
   function releaseCanvas(canvas: HTMLCanvasElement) {
+    clearTimeout(settleTimers.get(canvas));
+    settleTimers.delete(canvas);
     renderControllers.get(canvas)?.abort();
     renderControllers.delete(canvas);
     visibleCanvases.delete(canvas);
@@ -167,7 +220,9 @@
         * Math.min(window.devicePixelRatio || 1, 2);
       const renderKey = renderQueue.getCacheKey(`orig-${pageNumber}`, instance, renderScale);
       if (canvas.dataset.renderKey === renderKey) return;
-      const bitmap = await renderQueue.enqueue(`orig-${pageNumber}`, instance, pageNumber, pageNumber === selectedPageNumber ? 0 : 2, {
+      const onScreen = previewScrollContainer ? isInView(previewScrollContainer, canvas) : false;
+      const priority = pageNumber === Number(selectedPageNumber) ? 0 : onScreen ? 1 : 3;
+      const bitmap = await renderQueue.enqueue(`orig-${pageNumber}`, instance, pageNumber, priority, {
         scale: renderScale,
         signal: controller.signal,
       });
@@ -215,7 +270,11 @@
         const canvas = entry.target as HTMLCanvasElement;
         if (entry.isIntersecting) {
           visibleCanvases.add(canvas);
-          void renderPageCanvas(canvas);
+          clearTimeout(settleTimers.get(canvas));
+          settleTimers.set(canvas, setTimeout(() => {
+            settleTimers.delete(canvas);
+            void renderPageCanvas(canvas);
+          }, SETTLE_MS));
         } else {
           releaseCanvas(canvas);
         }
@@ -226,6 +285,21 @@
     canvasesToObserve.clear();
 
     const stopTracking = trackUserScroll(node, handleUserScroll);
+    const stopPinch = trackPinchZoom(node, {
+      getScale: () => previewScale,
+      setScale: async (next) => {
+        pinchAnchorUntil = performance.now() + 300;
+        previewScale = next;
+        await tick();
+      },
+      min: PREVIEW_MIN_SCALE,
+      max: PREVIEW_MAX_SCALE,
+    });
+    // Once a touch hold has started a box edit, the finger moves the box instead of the page.
+    const holdScroll = (event: TouchEvent) => {
+      if (touchEditActive && event.cancelable) event.preventDefault();
+    };
+    node.addEventListener('touchmove', holdScroll, { passive: false });
     const rememberPlace = () => {
       if (anchorFrame) return;
       anchorFrame = requestAnimationFrame(() => {
@@ -239,6 +313,8 @@
     return {
       destroy() {
         stopTracking();
+        stopPinch();
+        node.removeEventListener('touchmove', holdScroll);
         node.removeEventListener('scroll', rememberPlace);
         observer.disconnect();
         if (readerObserver === observer) readerObserver = null;
@@ -259,12 +335,18 @@
   async function keepReaderPlace() {
     const anchor = readerAnchor;
     await tick();
+    // A pinch keeps the point under the fingers in place itself.
+    if (performance.now() < pinchAnchorUntil) return;
     if (previewScrollContainer && anchor) restoreReaderAnchor(previewScrollContainer, anchor);
   }
 
+  // Redraw on zoom or resize once it settles; meanwhile the pictures are stretched to the new size.
   $: {
     readerRenderKey;
-    for (const canvas of visibleCanvases) void renderPageCanvas(canvas);
+    clearTimeout(redrawTimer);
+    redrawTimer = setTimeout(() => {
+      for (const canvas of visibleCanvases) void renderPageCanvas(canvas);
+    }, 120);
   }
 
   // Scroll to the page when it is chosen elsewhere: page box, result list, keys.
@@ -320,6 +402,12 @@
     activeElement.blur();
   }
 </script>
+
+<svelte:window
+  on:pointermove={handleTouchHoldMove}
+  on:pointerup={endTouchHold}
+  on:pointercancel={endTouchHold}
+/>
 
 <main class="flex flex-col w-full lg:w-[70%] min-w-0 h-fit lg:sticky lg:top-5 lg:self-start">
   <div
@@ -393,7 +481,7 @@
                       style:width={`${slot.width}px`}
                       style:height={`${slot.height}px`}
                       role="presentation"
-                      on:pointerdown={() => {
+                      on:click={() => {
                         if (!isSelectedPage) {
                           pageFromScroll = pageNumber;
                           selectPreviewPage(pageNumber);
@@ -403,11 +491,11 @@
                       <canvas class="pointer-events-none absolute inset-0 block h-full w-full" use:pageCanvas={pageNumber}></canvas>
 
                       {#if isSelectedPage}
-                        <div class="absolute left-0 top-0">
+                        <div class="absolute inset-0">
                             <canvas
                               bind:this={previewCanvas}
-                              class="block cursor-crosshair"
-                              on:pointerdown={startNewSelection}
+                              class="block cursor-crosshair !h-full !w-full"
+                              on:pointerdown={(event) => afterTouchHold(event, () => startNewSelection(event))}
                               on:pointermove={handlePreviewPointerMove}
                               on:pointerup={finishBBoxDrag}
                               on:pointercancel={finishBBoxDrag}
@@ -430,14 +518,14 @@
                                       on:dblclick|stopPropagation|preventDefault={() => startPreviewTextEdit(lineIndex)}
                                       on:pointerdown={(event) => {
                                         selectLine(Number(selectedPageNumber), lineIndex, { locatePreview: false });
-                                        startBBoxDrag(event, 'move', line, lineIndex);
+                                        afterTouchHold(event, () => startBBoxDrag(event, 'move', line, lineIndex));
                                       }}
                                     >
                                       {#if lineIndex === selectedLineIndex}
                                         {#each resizeHandles as handle}
                                           <span
                                             class="absolute w-3 h-3 bg-white border-2 border-yellow-600 rounded-full opacity-0 transition-opacity group-hover:opacity-100 group-focus:opacity-100 {handle[1]}"
-                                            on:pointerdown|stopPropagation={(event) => startBBoxDrag(event, handle[0], line, lineIndex)}
+                                            on:pointerdown|stopPropagation={(event) => afterTouchHold(event, () => startBBoxDrag(event, handle[0], line, lineIndex))}
                                           ></span>
                                         {/each}
                                       {/if}

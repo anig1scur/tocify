@@ -1691,6 +1691,7 @@
   }
 
   function cancelPreviewRender() {
+    clearTimeout(previewRenderDelay);
     previewRenderSequence++;
     previewRenderController?.abort();
     previewRenderController = null;
@@ -1698,12 +1699,21 @@
     previewRenderFrame = 0;
   }
 
+  let previewRenderDelay: ReturnType<typeof setTimeout> | undefined;
+  let lastPreviewRenderScale = previewScale;
+
   function schedulePreviewRender() {
     cancelPreviewRender();
-    previewRenderFrame = requestAnimationFrame(() => {
-      previewRenderFrame = 0;
-      void renderPreviewPage();
-    });
+    clearTimeout(previewRenderDelay);
+    // While zooming (buttons or pinch), wait for the zoom to settle; the stretched picture shows meanwhile.
+    const zooming = previewScale !== lastPreviewRenderScale;
+    lastPreviewRenderScale = previewScale;
+    previewRenderDelay = setTimeout(() => {
+      previewRenderFrame = requestAnimationFrame(() => {
+        previewRenderFrame = 0;
+        void renderPreviewPage();
+      });
+    }, zooming ? 120 : 0);
   }
 
   async function renderPreviewPage() {
@@ -2367,7 +2377,7 @@
       bind:selectedPageNumber
       bind:selectedLineIndex
       {selectedLines}
-      {previewScale}
+      bind:previewScale
       {previewRenderKey}
       {previewRenderedKey}
       bind:previewCanvas
