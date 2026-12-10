@@ -69,7 +69,7 @@ export function getOcrOrtRuntimeConfig(): { backend: OcrBackend; wasmPaths: OcrW
 }
 
 export function normalizeOcrModelSize(value: unknown): OcrModelSize {
-  return value === 'tiny' || value === 'small' ? value : OCR_MODEL_SIZE_DEFAULT;
+  return value === 'tiny' || value === 'small' || value === 'medium' ? value : OCR_MODEL_SIZE_DEFAULT;
 }
 
 export function normalizeOcrResolutionQuality(value: unknown): OcrResolutionQuality {

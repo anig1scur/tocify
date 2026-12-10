@@ -7,13 +7,13 @@ export type LocalOcrEngine = {
   dispose(): Promise<void>;
 };
 
-export type OcrModelSize = 'tiny' | 'small';
+export type OcrModelSize = 'tiny' | 'small' | 'medium';
 export type OcrResolutionQuality = 'low' | 'standard' | 'high' | 'ultra';
 export type OcrTreeSortMode = 'reading' | 'confidence';
 export type OcrBackend = 'auto' | 'wasm';
 export type OcrWasmPaths = string | { mjs: string; wasm: string };
 export type DragMode = 'move' | 'left' | 'right' | 'top' | 'bottom' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
-export type OcrProgressPhase = 'initializing' | 'rendering' | 'recognizing' | 'postprocessing';
+export type OcrProgressPhase = 'downloading' | 'initializing' | 'rendering' | 'recognizing' | 'postprocessing';
 
 export type OcrSelectionState = {
   pageNumber: number;

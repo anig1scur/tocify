@@ -126,6 +126,7 @@
         >
           <option value="tiny">{$t('ocr_lab.model_tiny')}</option>
           <option value="small">{$t('ocr_lab.model_small')}</option>
+          <option value="medium">{$t('ocr_lab.model_medium')}</option>
         </select>
       </label>
     </div>
@@ -223,7 +224,7 @@
         <span class="block h-2 flex-1 overflow-hidden rounded-full border border-black bg-black/10">
           <span class="block h-full bg-white transition-all duration-300" style:width={`${ocrProgressPercent}%`}></span>
         </span>
-        <span class="min-w-[56px] text-right font-mono text-xs">{ocrProgress.current}/{ocrProgress.total}</span>
+        <span class="min-w-[56px] text-right font-mono text-xs">{ocrProgress.current}/{ocrProgress.total}{ocrProgress.phase === 'downloading' ? ' MB' : ''}</span>
       </span>
     {/if}
   </button>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import {createEventDispatcher, tick, onDestroy} from 'svelte';
-  import {ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCw, ListOrdered, Eraser} from 'lucide-svelte';
+  import {ZoomIn, ZoomOut, RotateCw, ListOrdered, Eraser} from 'lucide-svelte';
   import {t} from 'svelte-i18n';
 
   import { tocConfig } from '../stores';
@@ -9,6 +9,16 @@
   import { formatPageLabel } from '$lib/pdf/page-labels';
   import type {RecognitionIgnoreRegion} from '$lib/pdf/recognition-ignore';
   import {isBareKey, isDialogOpen, isEditableTarget} from '$lib/utils/shortcuts';
+  import {
+    captureReaderAnchor,
+    findMostVisiblePage,
+    getFitScale,
+    restoreReaderAnchor,
+    scrollReaderToPage,
+    trackUserScroll,
+    type PageSize,
+    type ReaderAnchor,
+  } from '$lib/pdf/scroll-reader';
 
   export let pdfState: PDFState;
   export let originalPdfInstance: any = null;
@@ -30,14 +40,10 @@
   let gridPages: {pageNum: number; canvasId: string}[] = [];
   let intersectionObserver: IntersectionObserver | null = null;
   let scrollContainer: HTMLElement;
-  let canvasElement: HTMLCanvasElement;
 
   let canvasesToObserve: HTMLCanvasElement[] = [];
   const visibleGridCanvases = new Set<HTMLCanvasElement>();
   const gridRenderControllers = new WeakMap<HTMLCanvasElement, AbortController>();
-  let currentRenderController: AbortController | null = null;
-  let currentRenderToken = 0;
-  let currentRenderFrame = 0;
   let readingRenderScale = 1.5;
   let hoverPrefetchController: AbortController | null = null;
 
@@ -51,7 +57,6 @@
   let lastMouseX = 0;
   let lastMouseY = 0;
 
-  let lastPageId = '';
   let containerWidth = 0;
   let containerHeight = 0;
 
@@ -61,14 +66,6 @@
   let tocVersion = 0;
   $: if (tocPdfInstance) {
     tocVersion++;
-  }
-
-  function cancelCurrentRender() {
-    currentRenderToken++;
-    currentRenderController?.abort();
-    currentRenderController = null;
-    if (currentRenderFrame) cancelAnimationFrame(currentRenderFrame);
-    currentRenderFrame = 0;
   }
 
   function cleanupObservers() {
@@ -85,8 +82,8 @@
   }
 
   onDestroy(() => {
-    cancelCurrentRender();
     hoverPrefetchController?.abort();
+    if (pageSizeBumpFrame) cancelAnimationFrame(pageSizeBumpFrame);
     cleanupObservers();
   });
 
@@ -177,85 +174,235 @@
   }
 
   $: if (!originalPdfInstance) {
-    lastPageId = '';
+    pageFromScroll = 0;
     gridPages = [];
     cleanupObservers();
   }
 
-  function scheduleCurrentRender() {
-    cancelCurrentRender();
-    currentRenderFrame = requestAnimationFrame(() => {
-      currentRenderFrame = 0;
-      void renderCurrentPage();
+  // Reading view: every page stacked vertically in one scroller. Only pages near the view are drawn,
+  // and the page number follows what the person scrolls to.
+  let readerScroller: HTMLDivElement | null = null;
+  let readerObserver: IntersectionObserver | null = null;
+  const readerCanvasesToObserve = new Set<HTMLCanvasElement>();
+  const visibleReaderCanvases = new Set<HTMLCanvasElement>();
+  const readerRenderControllers = new WeakMap<HTMLCanvasElement, AbortController>();
+  let readerAnchor: ReaderAnchor | null = null;
+  let pageFromScroll = 0;
+  let anchorFrame = 0;
+
+  let defaultPageSize: PageSize = {width: 595, height: 842};
+  let tocDefaultPageSize: PageSize | null = null;
+  const pageSizes = new Map<string, PageSize>();
+  let pageSizeVersion = 0;
+  let pageSizeBumpFrame = 0;
+  let pageSizeInstance: any = null;
+  let tocSizeInstance: any = null;
+
+  $: readerPageCount = mode === 'single' && originalPdfInstance ? activeTotalPages : 0;
+  $: readerPages = Array.from({length: readerPageCount}, (_, i) => i + 1);
+  $: tocLayoutKey = `${tocVersion}|${addPhysicalTocPage}|${tocPageCount}|${$tocConfig.insertAtPage || 2}`;
+  $: readerRenderKey = `${scale}|${containerWidth}|${containerHeight}|${tocLayoutKey}`;
+  $: if (mode !== 'single') pageFromScroll = 0;
+
+  $: if (originalPdfInstance && originalPdfInstance !== pageSizeInstance) {
+    pageSizeInstance = originalPdfInstance;
+    pageSizes.clear();
+    pageFromScroll = 0;
+    void loadFirstPageSize(originalPdfInstance, (size) => {
+      defaultPageSize = size;
     });
   }
 
-  async function renderCurrentPage() {
-    if (!originalPdfInstance || !currentPage || !scale || !canvasElement || mode !== 'single') return;
-    const requestedPage = currentPage;
-    const requestedScale = scale;
-    const pageId = getPageId(requestedPage);
-    const {instance, localPageNum} = getVirtualPageInfo(requestedPage);
+  $: if (tocPdfInstance !== tocSizeInstance) {
+    tocSizeInstance = tocPdfInstance;
+    tocDefaultPageSize = null;
+    if (tocPdfInstance) {
+      void loadFirstPageSize(tocPdfInstance, (size) => {
+        tocDefaultPageSize = size;
+      });
+    }
+  }
+
+  async function loadFirstPageSize(instance: any, apply: (size: PageSize) => void) {
+    try {
+      const page = await instance.getPage(1);
+      if (instance !== originalPdfInstance && instance !== tocPdfInstance) return;
+      const viewport = page.getViewport({scale: 1});
+      apply({width: viewport.width, height: viewport.height});
+      bumpPageSizes();
+    } catch {
+      // Keep the A4 guess; slots correct themselves as pages are drawn.
+    }
+  }
+
+  function bumpPageSizes() {
+    if (pageSizeBumpFrame) return;
+    pageSizeBumpFrame = requestAnimationFrame(() => {
+      pageSizeBumpFrame = 0;
+      pageSizeVersion += 1;
+    });
+  }
+
+  function getReaderSlotSize(pageNum: number, ..._deps: unknown[]) {
+    const {instance} = getVirtualPageInfo(pageNum);
+    const fallback = instance && instance === tocPdfInstance && tocDefaultPageSize ? tocDefaultPageSize : defaultPageSize;
+    const size = pageSizes.get(getPageId(pageNum)) ?? fallback;
+    const displayScale = scale * getFitScale(size, containerWidth, containerHeight);
+    return {
+      width: Math.max(1, Math.floor(size.width * displayScale)),
+      height: Math.max(1, Math.floor(size.height * displayScale)),
+    };
+  }
+
+  function releaseReaderCanvas(canvas: HTMLCanvasElement) {
+    readerRenderControllers.get(canvas)?.abort();
+    readerRenderControllers.delete(canvas);
+    visibleReaderCanvases.delete(canvas);
+    canvas.width = 1;
+    canvas.height = 1;
+    delete canvas.dataset.renderKey;
+  }
+
+  async function renderReaderCanvas(canvas: HTMLCanvasElement) {
+    const pageNum = Number(canvas.dataset.pageNum);
+    if (mode !== 'single' || !visibleReaderCanvases.has(canvas) || !originalPdfInstance || pageNum <= 0) return;
+    const {instance, localPageNum} = getVirtualPageInfo(pageNum);
     if (!instance) return;
-    const canvas = canvasElement;
-    const token = currentRenderToken;
+    readerRenderControllers.get(canvas)?.abort();
     const controller = new AbortController();
-    currentRenderController = controller;
+    readerRenderControllers.set(canvas, controller);
 
     try {
       const page = await instance.getPage(localPageNum);
-      if (token !== currentRenderToken || controller.signal.aborted) return;
-      const baseViewport = page.getViewport({scale: 1});
-      const fitScale = Math.min(
-        Math.max(0.05, (containerWidth - 40) / baseViewport.width),
-        Math.max(0.05, (containerHeight - 40) / baseViewport.height),
-      );
-      const displayScale = requestedScale * fitScale;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const renderScale = displayScale * dpr;
+      if (controller.signal.aborted) return;
+      const viewport = page.getViewport({scale: 1});
+      const pageId = getPageId(pageNum);
+      const known = pageSizes.get(pageId);
+      if (!known || Math.abs(known.width - viewport.width) > 0.5 || Math.abs(known.height - viewport.height) > 0.5) {
+        pageSizes.set(pageId, {width: viewport.width, height: viewport.height});
+        bumpPageSizes();
+      }
+
+      const displayScale = scale * getFitScale(viewport, containerWidth, containerHeight);
+      const renderScale = displayScale * Math.min(window.devicePixelRatio || 1, 2);
       const renderKey = renderQueue.getCacheKey(pageId, instance, renderScale);
       readingRenderScale = renderScale;
-      canvas.style.width = `${Math.floor(baseViewport.width * displayScale)}px`;
-      canvas.style.height = `${Math.floor(baseViewport.height * displayScale)}px`;
-      if (lastPageId === renderKey) return;
+      if (canvas.dataset.renderKey === renderKey) return;
 
-      const bitmap = await renderQueue.enqueue(pageId, instance, localPageNum, 0, {
+      const bitmap = await renderQueue.enqueue(pageId, instance, localPageNum, pageNum === currentPage ? 0 : 2, {
         scale: renderScale,
         signal: controller.signal,
       });
-      if (token !== currentRenderToken || controller.signal.aborted || mode !== 'single' || canvas !== canvasElement || !canvas.isConnected) return;
+      if (controller.signal.aborted || mode !== 'single' || !visibleReaderCanvases.has(canvas) || !canvas.isConnected) return;
       const context = canvas.getContext('2d', {alpha: false});
       if (!context) return;
       canvas.width = bitmap.width;
       canvas.height = bitmap.height;
       context.drawImage(bitmap, 0, 0);
-      lastPageId = renderKey;
       canvas.dataset.renderKey = renderKey;
-
-      if (requestedPage < activeTotalPages) {
-        const next = getVirtualPageInfo(requestedPage + 1);
-        if (next.instance) {
-          void renderQueue.enqueue(getPageId(requestedPage + 1), next.instance, next.localPageNum, 3, {
-            scale: renderScale,
-            signal: controller.signal,
-          }).catch((error) => {
-            if (!isRenderCancelled(error)) console.error('PDF prefetch error:', error);
-          });
-        }
-      }
     } catch (error) {
       if (!isRenderCancelled(error)) console.error('Rendering error:', error);
     }
   }
 
-  $: if (mode === 'single' && originalPdfInstance && currentPage && scale && containerWidth && containerHeight && canvasElement) {
-    tocPdfInstance;
-    tocPageCount;
-    addPhysicalTocPage;
-    $tocConfig.insertAtPage;
-    scheduleCurrentRender();
-  } else {
-    cancelCurrentRender();
+  function readerCanvas(canvas: HTMLCanvasElement, pageNum: number) {
+    canvas.dataset.pageNum = String(pageNum);
+    canvas.width = 1;
+    canvas.height = 1;
+    if (readerObserver) readerObserver.observe(canvas);
+    else readerCanvasesToObserve.add(canvas);
+
+    return {
+      destroy() {
+        readerObserver?.unobserve(canvas);
+        readerCanvasesToObserve.delete(canvas);
+        releaseReaderCanvas(canvas);
+      },
+    };
+  }
+
+  function handleReaderUserScroll() {
+    if (!readerScroller || mode !== 'single') return;
+    const page = findMostVisiblePage(readerScroller);
+    if (page > 0 && page !== currentPage) {
+      pageFromScroll = page;
+      pdfState.currentPage = page;
+    }
+  }
+
+  function readerViewport(node: HTMLDivElement) {
+    readerScroller = node;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const canvas = entry.target as HTMLCanvasElement;
+        if (entry.isIntersecting && mode === 'single') {
+          visibleReaderCanvases.add(canvas);
+          void renderReaderCanvas(canvas);
+        } else {
+          releaseReaderCanvas(canvas);
+        }
+      }
+    }, {root: node, rootMargin: '100% 0px'});
+    readerObserver = observer;
+    for (const canvas of readerCanvasesToObserve) observer.observe(canvas);
+    readerCanvasesToObserve.clear();
+
+    const stopTracking = trackUserScroll(node, handleReaderUserScroll);
+    const rememberPlace = () => {
+      if (anchorFrame) return;
+      anchorFrame = requestAnimationFrame(() => {
+        anchorFrame = 0;
+        const page = findMostVisiblePage(node);
+        if (page > 0) readerAnchor = captureReaderAnchor(node, page);
+      });
+    };
+    node.addEventListener('scroll', rememberPlace, {passive: true});
+
+    return {
+      destroy() {
+        stopTracking();
+        node.removeEventListener('scroll', rememberPlace);
+        if (anchorFrame) cancelAnimationFrame(anchorFrame);
+        anchorFrame = 0;
+        observer.disconnect();
+        if (readerObserver === observer) readerObserver = null;
+        if (readerScroller === node) readerScroller = null;
+        for (const canvas of visibleReaderCanvases) releaseReaderCanvas(canvas);
+      },
+    };
+  }
+
+  // Keep the place on the page when zoom, panel size or page sizes change.
+  $: if (mode === 'single' && readerScroller) {
+    readerRenderKey;
+    pageSizeVersion;
+    readerPageCount;
+    void keepReaderPlace();
+  }
+
+  async function keepReaderPlace() {
+    const anchor = readerAnchor;
+    await tick();
+    if (readerScroller && anchor && mode === 'single') restoreReaderAnchor(readerScroller, anchor);
+  }
+
+  // Redraw what is on screen when zoom, panel size or the inserted ToC pages change.
+  $: if (mode === 'single') {
+    readerRenderKey;
+    for (const canvas of visibleReaderCanvases) void renderReaderCanvas(canvas);
+  }
+
+  // Scroll to the page when it is chosen elsewhere: page box, ToC click, keys.
+  $: if (mode === 'single' && readerScroller && readerPageCount && currentPage) followCurrentPage(currentPage);
+
+  function followCurrentPage(page: number) {
+    if (page === pageFromScroll) return;
+    pageFromScroll = page;
+    void tick().then(() => {
+      if (!readerScroller || mode !== 'single') return;
+      scrollReaderToPage(readerScroller, page);
+      readerAnchor = captureReaderAnchor(readerScroller, page);
+    });
   }
 
   const goToNextPage = () => {
@@ -762,34 +909,25 @@
         </div>
       {/if}
 
-      <button
-        on:click={goToPrevPage}
-        disabled={currentPage <= 1}
-        title="{$t('recognition_ignore.prev_page')} (←)"
-        aria-label={$t('recognition_ignore.prev_page')}
-        class="absolute left-2 top-1/2 -translate-y-1/2 p-1 md:left-4 md:p-2 rounded-full bg-white shadow-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed z-20 border-2 border-black"
+      <div
+        class="w-full h-full overflow-auto outline-none"
+        tabindex="-1"
+        use:readerViewport
       >
-        <ChevronLeft size={24} />
-      </button>
-
-      <div class="w-full h-full overflow-auto flex">
-        <div class="m-auto p-4 min-w-max min-h-max">
-          <canvas
-            class="block"
-            bind:this={canvasElement}
-          ></canvas>
+        <div class="flex min-w-max flex-col items-center gap-4 p-4">
+          {#each readerPages as pageNum (pageNum)}
+            {@const slot = getReaderSlotSize(pageNum, pageSizeVersion, tocLayoutKey, scale, containerWidth, containerHeight, defaultPageSize, tocDefaultPageSize)}
+            <div
+              data-reader-page={pageNum}
+              class="relative shrink-0 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
+              style:width={`${slot.width}px`}
+              style:height={`${slot.height}px`}
+            >
+              <canvas class="block h-full w-full" use:readerCanvas={pageNum}></canvas>
+            </div>
+          {/each}
         </div>
       </div>
-
-      <button
-        on:click={goToNextPage}
-        disabled={currentPage >= activeTotalPages}
-        title="{$t('recognition_ignore.next_page')} (→)"
-        aria-label={$t('recognition_ignore.next_page')}
-        class="absolute right-2 top-1/2 -translate-y-1/2 p-1 md:right-4 md:p-2 rounded-full bg-white shadow-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed z-20 border-2 border-black"
-      >
-        <ChevronRight size={24} />
-      </button>
     </div>
   </div>
 

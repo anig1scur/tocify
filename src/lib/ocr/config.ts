@@ -26,32 +26,45 @@ export const OCR_RESOLUTION_QUALITY_SIZES: Record<OcrResolutionQuality, number> 
   ultra: 2400,
 };
 
+// Official PP-OCRv6 ONNX packages (a tar holding inference.onnx + inference.yml), served from
+// Cloudflare R2. The worker behind this address copies each file from Baidu's official bucket
+// the first time it is asked for (Baidu's bucket can't be read by browsers directly: no CORS).
+export const OCR_MODEL_BASE_URL = 'https://models.aeriszhu.com/paddleocr/';
+
+export const OCR_MODEL_CACHE_NAME = 'tocify-ocr-models-v1';
+export const OCR_MODEL_CONNECT_TIMEOUT_MS = 10_000;
+
 export const OCR_MODEL_CONFIGS: Record<OcrModelSize, {
   textDetectionModelName: string;
-  textDetectionModelAsset: { url: string };
+  textDetectionModelFile: string;
   textRecognitionModelName: string;
-  textRecognitionModelAsset: { url: string };
+  textRecognitionModelFile: string;
 }> = {
-  small: {
-    textDetectionModelName: 'PP-OCRv6_small_det',
-    textDetectionModelAsset: {
-      url: '/models/paddleocr/PP-OCRv6_small_det_onnx_infer.tar',
-    },
-    textRecognitionModelName: 'PP-OCRv6_small_rec',
-    textRecognitionModelAsset: {
-      url: '/models/paddleocr/PP-OCRv6_small_rec_onnx_infer.tar',
-    },
-  },
   tiny: {
     textDetectionModelName: 'PP-OCRv6_tiny_det',
-    textDetectionModelAsset: {
-      url: '/models/paddleocr/PP-OCRv6_tiny_det_onnx_infer.tar',
-    },
+    textDetectionModelFile: 'PP-OCRv6_tiny_det_onnx_infer.tar',
     textRecognitionModelName: 'PP-OCRv6_tiny_rec',
-    textRecognitionModelAsset: {
-      url: '/models/paddleocr/PP-OCRv6_tiny_rec_onnx_infer.tar',
-    },
+    textRecognitionModelFile: 'PP-OCRv6_tiny_rec_onnx_infer.tar',
   },
+  small: {
+    textDetectionModelName: 'PP-OCRv6_small_det',
+    textDetectionModelFile: 'PP-OCRv6_small_det_onnx_infer.tar',
+    textRecognitionModelName: 'PP-OCRv6_small_rec',
+    textRecognitionModelFile: 'PP-OCRv6_small_rec_onnx_infer.tar',
+  },
+  medium: {
+    textDetectionModelName: 'PP-OCRv6_medium_det',
+    textDetectionModelFile: 'PP-OCRv6_medium_det_onnx_infer.tar',
+    textRecognitionModelName: 'PP-OCRv6_medium_rec',
+    textRecognitionModelFile: 'PP-OCRv6_medium_rec_onnx_infer.tar',
+  },
+};
+
+// Medium is several times heavier per page; give it more room before calling a page stuck.
+export const OCR_PAGE_PREDICT_TIMEOUT_MULTIPLIER: Record<OcrModelSize, number> = {
+  tiny: 1,
+  small: 1,
+  medium: 3,
 };
 
 export const OCR_TREE_STICKY_SEARCH_TOP = 48;

@@ -79,6 +79,7 @@
     convertLocalResult,
     renderPdfPageAsCanvas,
   } from '$lib/ocr/image-processing';
+  import { resolveOcrModelAssets } from '$lib/ocr/models';
   import {
     INTERNAL_PAGE_BATCH_SIZE,
     INTERNAL_TEXT_DETECTION_BATCH_SIZE,
@@ -90,8 +91,8 @@
     OCR_LINE_ID_KEY,
     OCR_MAX_WORKER_POOL_SIZE,
     OCR_MIN_WORKER_POOL_SIZE,
-    OCR_MODEL_CONFIGS,
     OCR_PAGE_PREDICT_TIMEOUT_MS,
+    OCR_PAGE_PREDICT_TIMEOUT_MULTIPLIER,
     OCR_RUNTIME_SETTINGS_STORAGE_KEY,
     OCR_SELECTION_HISTORY_LIMIT,
     OCR_TREE_STICKY_PAGE_HEIGHT,
@@ -1639,6 +1640,15 @@
     dragState = null;
   }
 
+  // The preview scrolled to another page, or a page in it was clicked.
+  function selectPreviewPage(pageNumber: number) {
+    if (dragState || newSelectionState) return;
+    if (previewEditingLineIndex !== null) commitPreviewTextEdit();
+    if (Number(selectedPageNumber) === pageNumber) return;
+    selectedPageNumber = pageNumber;
+    selectedLineIndex = 0;
+  }
+
   function goToPreviousPreviewPage() {
     selectedPageNumber = Math.max(1, Number(selectedPageNumber) - 1);
     selectedLineIndex = 0;
@@ -1779,7 +1789,23 @@
       const ortRuntime = getOcrOrtRuntimeConfig();
       const canUseWorkerOcr = shouldUseOcrWorker() && await supportsWorkerFetch();
       assertOcrRunActive(control);
-      const modelConfig = OCR_MODEL_CONFIGS[ocrModelSize];
+      const toMegabytes = (bytes: number) => Math.round(bytes / 1024 / 1024);
+      let lastReportedMegabytes = -1;
+      const modelConfig = await resolveOcrModelAssets(ocrModelSize, ({ loadedBytes, totalBytes }) => {
+        if (isOcrRunCancelled(control)) return;
+        const current = toMegabytes(loadedBytes);
+        if (current === lastReportedMegabytes || !totalBytes) return;
+        lastReportedMegabytes = current;
+        applyOcrRunPatch({
+          ocrProgress: {
+            phase: 'downloading',
+            current,
+            total: Math.max(current, toMegabytes(totalBytes)),
+          },
+        });
+      });
+      assertOcrRunActive(control);
+      applyOcrRunPatch({ ocrProgress: loadingProgress });
 
       const wasmThreads = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated
         ? Math.max(1, Math.min(2, Math.floor((hardwareConcurrency - 1) / workerPoolSize) || 1))
@@ -2053,7 +2079,7 @@
               textDetUnclipRatio: requestedBoxExtension,
               textRecScoreThresh: 0.35,
             }),
-            OCR_PAGE_PREDICT_TIMEOUT_MS,
+            OCR_PAGE_PREDICT_TIMEOUT_MS * OCR_PAGE_PREDICT_TIMEOUT_MULTIPLIER[ocrModelSize],
             $t('ocr_lab.errors.page_timeout', { values: { page: pageNumber } }),
           );
           if (isOcrRunCancelled(runControl)) return;
@@ -2336,6 +2362,7 @@
 
     <OcrPdfPreview
       {pdfFile}
+      {pdfInstance}
       pdfPageCount={pdfInstance?.numPages || 0}
       bind:selectedPageNumber
       bind:selectedLineIndex
@@ -2361,8 +2388,7 @@
       {handlePreviewDragOver}
       {handlePreviewDragLeave}
       {handleDrop}
-      {goToPreviousPreviewPage}
-      {goToNextPreviewPage}
+      {selectPreviewPage}
       {zoomPreviewOut}
       {zoomPreviewIn}
       {resetPreviewZoom}
