@@ -1,14 +1,15 @@
 <script lang="ts">
   import {createEventDispatcher} from 'svelte';
-  import {t} from 'svelte-i18n';
-  import {Github, HelpCircle} from 'lucide-svelte';
+  import {t, locale} from 'svelte-i18n';
+  import {toolsUrl} from '$lib/i18n';
+  import {Github, HelpCircle, LayoutGrid} from 'lucide-svelte';
   import Logo from '../assets/logo.svelte';
-  import LanguageSwitch from '../components/LanguageSwitch.svelte';
 
   export let activePage: 'toc' | 'ocr' = 'toc';
   export let showHelp = true;
 
   const dispatch = createEventDispatcher();
+
 </script>
 
 <div class="flex justify-between items-start gap-4">
@@ -36,6 +37,16 @@
 
   <div class="flex items-center gap-2 pt-2">
     <a
+      href={toolsUrl($locale)}
+      target="_blank"
+      rel="noopener"
+      class="text-black hover:text-gray-700 transition-colors"
+      title={$t('header.omo_tools_title')}
+      aria-label={$t('header.omo_tools_title')}
+    >
+      <LayoutGrid size={28} />
+    </a>
+    <a
       href="https://github.com/anig1scur/tocify"
       target="_blank"
       rel="noopener noreferrer"
@@ -55,6 +66,5 @@
         <HelpCircle size={30} />
       </button>
     {/if}
-    <LanguageSwitch />
   </div>
 </div>

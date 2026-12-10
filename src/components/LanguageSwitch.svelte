@@ -1,34 +1,22 @@
 <script lang="ts">
   import {locale} from 'svelte-i18n';
+  import {Languages} from 'lucide-svelte';
+  import {LOCALES, matchLocale, pickLocale, type LocaleCode} from '$lib/i18n';
 
-  const toggle = () => {
-    $locale = $locale && $locale.startsWith('zh') ? 'en' : 'zh';
-  };
+  $: current = matchLocale($locale) ?? 'en';
 </script>
 
-<button
-  on:click={toggle}
-  class="
-    font-bold
-    text-lg
-    text-black
-    border-b-2
-    border-black
-    px-0.5
-    ml-1
-    pb-[2px]
-    transition-all
-    duration-200
-    hover:shadow-none
-    hover:translate-x-[1px]
-    hover:translate-y-[1px]
-    active:translate-x-[1px]
-    active:translate-y-[1px]
-  "
->
-  {#if $locale && $locale.startsWith('zh')}
-    EN
-  {:else}
-    中
-  {/if}
-</button>
+<label class="relative inline-flex items-center gap-1 align-middle hover:text-black transition-colors cursor-pointer">
+  <Languages size={14} aria-hidden="true" />
+  <select
+    class="appearance-none bg-transparent border-0 rounded-none shadow-none p-0 pr-1 text-inherit cursor-pointer hover:underline underline-offset-4 focus:outline-none focus-visible:underline"
+    aria-label="Language"
+    style="--field-border-width: 0px; border-radius: 0"
+    value={current}
+    on:change={(e) => pickLocale(e.currentTarget.value as LocaleCode)}
+  >
+    {#each LOCALES as l}
+      <option value={l.code} lang={l.code}>{l.name}</option>
+    {/each}
+  </select>
+</label>
