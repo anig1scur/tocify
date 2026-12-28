@@ -1,36 +1,27 @@
-import type { RequestHandler } from './$types';
+import {SITE} from '$lib/constants';
+import {LANDING_SLUGS} from '$lib/landing/slugs';
 
-export const GET: RequestHandler = async () => {
-    const DOMAIN = 'https://pdf.aeriszhu.com/';
-    const now = new Date().toISOString();
+// The date each page's content last changed. Bing and Google use it to decide what to read again,
+// and stop trusting it when it moves on its own, so change it only together with the page.
+const pages = [
+  {path: '/', updated: '2026-11-24'},
+  {path: '/?lang=zh', updated: '2026-11-24'},
+  {path: '/ocr', updated: '2026-12-10'},
+  {path: '/ocr?lang=zh', updated: '2026-12-10'},
+  {path: '/about', updated: '2026-12-28'},
+  {path: '/about?lang=zh', updated: '2026-12-28'},
+  ...LANDING_SLUGS.map((slug) => ({path: `/${slug}`, updated: '2026-12-28'})),
+];
 
-    const pages = [
-        { loc: DOMAIN, lastmod: now, changefreq: 'monthly', priority: '1.0' },
-        { loc: `${DOMAIN}?lang=zh`, lastmod: now, changefreq: 'monthly', priority: '0.8' },
-        { loc: `${DOMAIN}ocr`, lastmod: now, changefreq: 'monthly', priority: '0.9' },
-        { loc: `${DOMAIN}ocr?lang=zh`, lastmod: now, changefreq: 'monthly', priority: '0.7' },
-        { loc: `${DOMAIN}about`, lastmod: now, changefreq: 'monthly', priority: '0.8' },
-        { loc: `${DOMAIN}about?lang=zh`, lastmod: now, changefreq: 'monthly', priority: '0.6' },
-    ];
-
-    const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+export const GET = () => new Response(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages
-    .map(
-        (page) => `  <url>
-    <loc>${page.loc}</loc>
-    <lastmod>${page.lastmod}</lastmod>
-    <changefreq>${page.changefreq}</changefreq>
-    <priority>${page.priority}</priority>
-  </url>`
-    )
-    .join('\n')}
-</urlset>`.trim();
-
-    return new Response(sitemap, {
-        headers: {
-            'Content-Type': 'application/xml',
-            'Cache-Control': 'max-age=0, s-maxage=3600'
-        }
-    });
-};
+${pages.map(({path, updated}) => `  <url>
+    <loc>${SITE}${path}</loc>
+    <lastmod>${updated}</lastmod>
+  </url>`).join('\n')}
+</urlset>`, {
+  headers: {
+    'Content-Type': 'application/xml',
+    'Cache-Control': 'max-age=0, s-maxage=3600',
+  },
+});

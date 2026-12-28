@@ -1,43 +1,50 @@
 <script lang="ts">
+  import {SITE} from '$lib/constants';
   import {LOCALES} from '$lib/i18n';
   import { t } from 'svelte-i18n';
 
   export let title: string;
   export let description: string | undefined = undefined;
-  export let url: string = 'https://pdf.aeriszhu.com';
-  export let image: string = 'https://pdf.aeriszhu.com/og-image.png';
+  export let url: string = `${SITE}/`;
+  export let image: string = `${SITE}/og-image.png`;
+  /** The same page in other languages. The tools use one address and add ?lang=. */
+  export let alternates: {lang: string; url: string}[] = [
+    {lang: 'en', url},
+    ...LOCALES.filter((l) => l.code !== 'en').map((l) => ({lang: l.code, url: `${url}?lang=${l.code}`})),
+    {lang: 'x-default', url},
+  ];
 
   const siteName = 'Tocify';
 
+  $: summary = description || $t('meta.description');
   $: jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": "SoftwareApplication",
+        "@type": "WebApplication",
+        "@id": `${SITE}/#app`,
         "name": siteName,
-        "applicationCategory": "ProductivityApplication",
-        "operatingSystem": "Web",
-        "url": url,
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript",
+        "url": `${SITE}/`,
         "image": image,
-        "description": description || $t('meta.description'),
+        "description": $t('meta.description'),
         "offers": {
           "@type": "Offer",
           "price": "0",
           "priceCurrency": "USD"
         },
-        "aggregateRating": {
-          "@type": "AggregateRating",
-          "ratingValue": "4.8",
-          "ratingCount": "124"
-        }
+        "sameAs": "https://github.com/anig1scur/tocify"
       },
       {
-        "@type": "WebSite",
+        "@type": "WebPage",
         "url": url,
-        "name": title || $t('meta.title'),
-        "description": description || $t('meta.description'),
+        "name": title,
+        "description": summary,
+        "about": {"@id": `${SITE}/#app`},
         "publisher": {
-          "@type": "Organization",
+          "@type": "Person",
           "name": "Aeris Zhu"
         }
       }
@@ -47,21 +54,18 @@
 
 <svelte:head>
   <title>{title}</title>
-  <meta name="description" content={description || $t('meta.description')} />
-  <meta name="keywords" content="add bookmarks to PDF, PDF table of contents, clickable PDF outline, PDF bookmark editor, create PDF TOC, generate PDF outline, PDF 目录生成, PDF 添加书签, 扫描版 PDF 目录, PDF 在线免费工具" />
-  
+  <meta name="description" content={summary} />
+
   <link rel="canonical" href={url} />
-  <link rel="alternate" hreflang="en" href="{url}" />
-  {#each LOCALES.filter((l) => l.code !== 'en') as l}
-    <link rel="alternate" hreflang={l.code} href="{url}?lang={l.code}" />
+  {#each alternates as alternate}
+    <link rel="alternate" hreflang={alternate.lang} href={alternate.url} />
   {/each}
-  <link rel="alternate" hreflang="x-default" href="{url}" />
 
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content={url} />
   <meta property="og:title" content={title} />
-  <meta property="og:description" content={description || $t('meta.description')} />
+  <meta property="og:description" content={summary} />
   <meta property="og:image" content={image} />
   <meta property="og:site_name" content={siteName} />
 
@@ -69,7 +73,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:url" content={url} />
   <meta name="twitter:title" content={title} />
-  <meta name="twitter:description" content={description || $t('meta.description')} />
+  <meta name="twitter:description" content={summary} />
   <meta name="twitter:image" content={image} />
 
   {@html `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>`}

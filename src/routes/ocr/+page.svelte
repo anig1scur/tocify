@@ -58,8 +58,9 @@
   import Header from '../../components/Header.svelte';
   import SeoJsonLd from '../../components/SeoJsonLd.svelte';
   import HelpModal from '../../components/modals/HelpModal.svelte';
+  import {SITE} from '$lib/constants';
   import { buildSearchablePdf, normalizeSearchableOcr } from '$lib/pdf/searchable';
-  import { workspacePdfFiles } from '$lib/pdf/workspace-files';
+  import { takeHandedPdf, workspacePdfFiles } from '$lib/pdf/workspace-files';
   import {renderQueue, isRenderCancelled} from '$lib/pdf/render-queue';
   import { isLegacyBrowser } from '$lib/utils';
   import { blurActiveField, hasMod, isBareKey, isDialogOpen } from '$lib/utils/shortcuts';
@@ -394,6 +395,8 @@
   });
 
   async function loadDefaultPdf() {
+    const handed = takeHandedPdf('ocr');
+    if (handed) return loadPdf(handed);
     if (pdfInstance) return;
     const file = pdfFile || get(workspacePdfFiles).toc;
     if (file) await loadPdf(file, {restoreView: Boolean(pdfFile)});
@@ -2300,7 +2303,7 @@
 <SeoJsonLd
   title={$t('ocr_lab.meta_title')}
   description={$t('ocr_lab.meta_description')}
-  url="https://pdf.aeriszhu.com/ocr"
+  url="{SITE}/ocr"
 />
 
 <div class="min-h-screen flex text-neutral-800 flex-col">

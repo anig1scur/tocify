@@ -21,7 +21,7 @@
   import '../lib/i18n';
   import {pdfService, tocItems, curFileFingerprint, tocConfig, autoSaveEnabled, flushTocDraft, type TocConfig} from '../stores';
   import {PDFService, type PDFState, type TocItem} from '$lib/pdf/service';
-  import {workspacePdfFiles} from '$lib/pdf/workspace-files';
+  import {takeHandedPdf, workspacePdfFiles} from '$lib/pdf/workspace-files';
   import {
     type ExportableChapter,
     buildChapterExportItems,
@@ -270,6 +270,8 @@
   }
 
   async function loadDefaultPdf() {
+    const handed = takeHandedPdf('toc');
+    if (handed) return loadPdfFile(handed);
     const files = get(workspacePdfFiles);
     const file = hasRestoredView ? files.toc : files.toc || files.ocr;
     if (file) await loadPdfFile(file, {showLoadHint: false, restoreView: hasRestoredView});
