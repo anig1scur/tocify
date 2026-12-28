@@ -19,7 +19,7 @@ function functions(source, names) {
 }
 function evaluate(source, values = {}) {
   const context = vm.createContext({exports: {}, console, DOMException, URL, AbortController,
-    structuredClone, Uint8Array, ArrayBuffer, setTimeout, clearTimeout, ...values});
+    structuredClone, Uint8Array, ArrayBuffer, setTimeout, clearTimeout, step() {}, beginStep: () => () => {}, ...values});
   const file = ts.createSourceFile('fixture.ts', source, ts.ScriptTarget.Latest, true);
   const withoutImports = file.statements.filter((node) => !ts.isImportDeclaration(node))
     .map((node) => node.getText(file)).join('\n').replaceAll('import.meta.url', '"file:///fixture.ts"');

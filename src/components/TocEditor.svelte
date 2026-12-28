@@ -16,6 +16,7 @@
   } from 'lucide-svelte';
   import {t} from 'svelte-i18n';
   import {processTocWithDiagnosticsDirect} from '$lib/llm/client';
+  import {beginStep} from '$lib/steps';
   import TocItem from './TocItem.svelte';
   import Tooltip from './Tooltip.svelte';
   import {tocItems, maxPage, autoSaveEnabled, dragDisabled, curFileFingerprint} from '../stores';
@@ -733,9 +734,11 @@
     const fingerprint = $curFileFingerprint;
     const isCurrent = () => !controller.signal.aborted && fingerprint === $curFileFingerprint;
     aiFormatError = '';
+    const finish = beginStep('toc', {method: 'ai_text'});
 
     try {
       if (requiresUserApiKey(apiConfig.apiKey)) {
+        finish('needs_key');
         throw new Error($t('error.needs_api_key'));
       }
 
@@ -757,12 +760,14 @@
       });
 
       if (!isCurrent()) return;
+      finish(!aiResult.items.length ? 'empty' : aiResult.incomplete ? 'partial' : 'success', {items: aiResult.items.length});
       if (aiResult.items.length === 0) {
         throw new Error('AI could not parse any ToC structure.');
       }
       dispatch('aiFormatResponse', { items: buildTree(aiResult.items), incomplete: aiResult.incomplete });
     } catch (error) {
       if (!isCurrent()) return;
+      finish('error');
       aiFormatError = error instanceof Error ? error.message : $t('error.ai_failed');
     } finally {
       if (aiFormatController === controller) {

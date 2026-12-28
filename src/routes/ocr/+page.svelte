@@ -59,6 +59,7 @@
   import SeoJsonLd from '../../components/SeoJsonLd.svelte';
   import HelpModal from '../../components/modals/HelpModal.svelte';
   import {SITE} from '$lib/constants';
+  import {beginStep, step} from '$lib/steps';
   import { buildSearchablePdf, normalizeSearchableOcr } from '$lib/pdf/searchable';
   import { takeHandedPdf, workspacePdfFiles } from '$lib/pdf/workspace-files';
   import {renderQueue, isRenderCancelled} from '$lib/pdf/render-queue';
@@ -754,9 +755,13 @@
         pageEnd = instance.numPages;
         selectedPageNumber = 1;
         resetPreviewViewForDocument();
+        step('pdf_opened', {tool: 'ocr', pages: instance.numPages, bytes: file.size});
       }
     } catch (error: any) {
-      if (isCurrent() && error.name !== 'AbortError') errorMessage = error?.message || $t('ocr_lab.errors.load_failed');
+      if (isCurrent() && error.name !== 'AbortError') {
+        errorMessage = error?.message || $t('ocr_lab.errors.load_failed');
+        step('pdf_open_failed', {tool: 'ocr', reason: error?.name});
+      }
     } finally {
       if (isCurrent()) isFileLoading = false;
     }
@@ -2021,6 +2026,7 @@
       lastLocalOcrError: '',
     });
 
+    const finish = beginStep('ocr', {model: ocrModelSize, pages: requestedPageRange.end - requestedPageRange.start + 1});
     const runPromise = (async () => {
       try {
       const pageNumbers = buildPageNumbers(requestedPageRange.start, requestedPageRange.end);
@@ -2177,6 +2183,7 @@
         timingSummary,
         ocrProgress: null,
       });
+      finish('success');
       window.setTimeout(() => {
         const snapshot = activeOcrRunState || lastOcrRunSnapshot;
         if (snapshot?.runId !== runId) return;
@@ -2193,6 +2200,7 @@
         return;
       }
 
+      finish('error');
       await disposeLocalOcrPool();
       applyOcrRunPatch({
         errorMessage: formatLocalOcrError(error),
@@ -2238,9 +2246,9 @@
         const writable = await handle.createWritable();
         await writable.write(bytes);
         await writable.close();
-        return;
+        return true;
       } catch (error: any) {
-        if (error?.name === 'AbortError') return;
+        if (error?.name === 'AbortError') return false;
       }
     }
 
@@ -2253,6 +2261,7 @@
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+    return true;
   }
 
   async function generateSearchablePdf() {
@@ -2284,9 +2293,12 @@
         ? `${file.name.slice(0, -4)}_searchable.pdf`
         : `${file.name}_searchable.pdf`;
 
-      await savePdfBytes(result, nextName);
+      if (await savePdfBytes(result, nextName)) step('pdf_exported', {tool: 'ocr', kind: 'searchable'});
     } catch (error: any) {
-      if (isCurrent()) errorMessage = error?.message || $t('ocr_lab.errors.build_failed');
+      if (isCurrent()) {
+        errorMessage = error?.message || $t('ocr_lab.errors.build_failed');
+        step('pdf_export_failed', {tool: 'ocr'});
+      }
     } finally {
       isBuilding = false;
     }

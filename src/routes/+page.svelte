@@ -37,6 +37,7 @@
   import {renderQueue, isRenderCancelled} from '../lib/pdf/render-queue';
   import {setOutline} from '../lib/pdf/outliner';
   import {debounce} from '$lib';
+  import {beginStep, step} from '$lib/steps';
   import {buildTree, convertPdfJsOutlineToTocItems, setNestedValue, findActiveTocPath, cleanTocItems} from '$lib/utils';
   import {generateToc, ERROR_NEEDS_API_KEY} from '$lib/toc-service';
   import {applyCustomPrefix} from '$lib/utils/prefix';
@@ -837,11 +838,13 @@
       lastPdfContentJson = JSON.stringify(getPdfEffectiveData($tocItems));
       prepareTocInBackground();
       if (showLoadHint) toastProps = {show: true, message: $t('msg.pdf_loaded'), type: 'success'};
+      if (!restoreView) step('pdf_opened', {tool: 'toc', pages: instance.numPages, bytes: file.size, has_outline: $tocItems.length > 0});
     } catch (error: any) {
       if (!isCurrent() || error.name === 'AbortError') return;
       await releasePdfResources();
       curFileFingerprint.set('');
       console.error('Error loading PDF:', error);
+      step('pdf_open_failed', {tool: 'toc', reason: error.name});
       toastProps = {show: true, message: $t('toast.error_loading_pdf', {values: {msg: error.message}}), type: 'error'};
     } finally {
       if (isCurrent()) {
@@ -877,6 +880,7 @@
         return;
       }
       toastProps = {show: true, message: $t('toast.export_success'), type: 'success'};
+      step('pdf_exported', {tool: 'toc', kind: addPhysicalTocPage ? 'outline_and_page' : 'outline'});
 
       setTimeout(() => {
         const isDismissed = localStorage.getItem('tocify_hide_star_request') === 'true';
@@ -889,6 +893,7 @@
     } catch (error: any) {
       if (sourceDoc !== pdfState.doc || !isViewActive) return;
       console.error('Error exporting PDF:', error);
+      step('pdf_export_failed', {tool: 'toc'});
       toastProps = {show: true, message: $t('toast.error_exporting', {values: {msg: error.message}}), type: 'error'};
     } finally {
       isExporting = false;
@@ -1022,9 +1027,11 @@
       if (!isCurrent()) return;
       showChapterExportModal = false;
       toastProps = {show: true, message: $t('toast.export_chapters_success'), type: 'success'};
+      step('pdf_exported', {tool: 'toc', kind: 'chapters'});
     } catch (error: any) {
       if (!isCurrent()) return;
       console.error('Error exporting chapters:', error);
+      step('pdf_export_failed', {tool: 'toc'});
       toastProps = {show: true, message: $t('toast.error_exporting', {values: {msg: error.message}}), type: 'error'};
     } finally {
       isExporting = false;
@@ -1047,6 +1054,7 @@
     aiError = null;
     aiWarning = null;
     aiProgress = null;
+    const finish = beginStep('toc', {method: 'ai_pages'});
 
     try {
       const res = await generateToc({
@@ -1069,6 +1077,8 @@
 
       if (!isCurrent()) return;
       const { items, chunkFailures: failures, chunkWarnings: warnings } = res;
+      const problems = failures.length + warnings.length;
+      finish(!items?.length ? (failures.length ? 'error' : 'empty') : problems ? 'partial' : 'success', {items: items?.length ?? 0});
 
       if (warnings.length > 0) {
         aiWarning = warnings
@@ -1103,6 +1113,7 @@
     } catch (error: any) {
       if (!isCurrent()) return;
       console.error('Error generating ToC from AI:', error);
+      finish(error.code === ERROR_NEEDS_API_KEY ? 'needs_key' : 'error');
       if (error.code === ERROR_NEEDS_API_KEY) {
         isTocConfigExpanded = false;
         toastProps = {show: true, message: error.message, type: 'error', duration: 6000};
