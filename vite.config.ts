@@ -11,6 +11,7 @@ export default defineConfig({
       manifest: false,
       workbox: {
         cleanupOutdatedCaches: true,
+        importScripts: ['/sw-landing.js'],
         globPatterns: [
           'client/**/*.{js,css,ico,png,svg,webp,webmanifest,mjs}',
           'prerendered/**/*.{html,json}'
