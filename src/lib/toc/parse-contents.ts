@@ -29,6 +29,8 @@ export interface ParsedContents {
 export interface PageNumberCell {
   pageNum: number;
   bbox: Box;
+  /** The number was read together with the title, so only its place at the end of the line is known. */
+  isInText?: boolean;
 }
 
 interface Row {
@@ -64,6 +66,8 @@ interface Entry {
   hasLeader: boolean;
   /** Distance from the left edge of the title to the page-number column, in line heights. */
   reach: number;
+  /** The page numbers follow the titles instead of standing in a column, so `reach` has no fixed edge to measure from. */
+  isRagged: boolean;
   kind: Kind;
 }
 
@@ -117,15 +121,28 @@ export function isLeader({text, bbox, score = 1}: ContentsBox): boolean {
   if (ONLY_LEADER.test(text)) return true;
   const letters = text.replace(/\s/g, '');
   const isFlat = bbox[2] - bbox[0] > (bbox[3] - bbox[1]) * 2.5;
-  return score < 0.8 && isFlat && letters.length >= 4 && letters.replace(/[aceosxrnt\d*+=.]/gi, '').length <= letters.length * 0.25;
+  return score < 0.8 && isFlat && letters.length >= 4 && !/\p{Lu}{2}/u.test(letters) && letters.replace(/[aceosxrnt\d*+=.]/gi, '').length <= letters.length * 0.25;
 }
 const LOOKS_LIKE_NUMBER = new RegExp(`^[\\s${LEADER_CHARS}(\\[]*([\\dOoIlJj!|SBZ]{1,4})[)\\]\\s${LEADER_CHARS}]*$`);
 
 /** "49-82", or "49 82" when the dash got lost. */
 const PAGE_RANGE = new RegExp(`^[\\s${LEADER_CHARS}]*(\\d{1,4})\\s*[-–—~\\s]\\s*(\\d{1,4})[\\s.]*$`);
 
+/** "103, 107, 108": an entry that several pages belong to. Starts at the first. */
+const PAGE_LIST = new RegExp(`^(?:(.*[^\\s,，、])\\s+)?(\\d{1,4})(?:\\s*[-–—~]\\s*\\d{1,4})?(?:\\s*[,，、]\\s*\\d{1,4}(?:\\s*[-–—~]\\s*\\d{1,4})?)+$`);
+
+/** Splits "SP 1, 2 103, 107" into its title and the first page. Pages climb, which tells them from a list in the title. */
+function readPageList(text: string): {title: string; page: number} | null {
+  const match = text.match(PAGE_LIST);
+  if (!match) return null;
+  const pages = text.slice(match[1]?.length ?? 0).match(/\d+/g)!.map(Number);
+  return pages.every((page, i) => i === 0 || page > pages[i - 1]) ? {title: match[1] ?? '', page: pages[0]} : null;
+}
+
 /** "1O3" and "l2" are what OCR makes of 103 and 12. Needs one real digit, or a place in the number column. */
 export function readPageNumber(text: string, isInColumn: boolean): number | null {
+  const list = readPageList(normalize(text));
+  if (list && !list.title) return list.page || null;
   const range = normalize(text).match(PAGE_RANGE);
   if (range && Number(range[1]) <= Number(range[2])) return Number(range[1]) || null;
   const match = normalize(text).match(LOOKS_LIKE_NUMBER);
@@ -259,9 +276,13 @@ function readRow({boxes, hasLeader: hasLeaderBox}: RowOfBoxes, numberEdge: numbe
   }
 
   const isNearColumn = numberEdge === null || Math.abs(x2 - numberEdge) < width * 0.05;
-  const ownNumber = boxes.length > 1 && isNearColumn ? readPageNumber(last.text, isInColumn) : null;
+  // The box of a number that stands close to its title can start with the title's last letter: "Volume", "e129".
+  const isTouching = boxes.length > 1 && last.bbox[0] - boxes[boxes.length - 2].bbox[2] < heightOf(last) * 0.3;
+  const lastText = isTouching ? normalize(last.text).replace(/^(?:\p{L}|\S\s)(?=\d{2,4}$)/u, '') : last.text;
+  const ownNumber = boxes.length > 1 && isNearColumn ? readPageNumber(lastText, isInColumn) : null;
   if (ownNumber !== null) {
     row.page = ownNumber;
+    if (numberEdge === null) row.cell = {pageNum, bbox: [last.bbox[0], last.bbox[1], last.bbox[2] + heightOf(last) * 0.3, last.bbox[3]]};
     row.text = joinBoxes(boxes.slice(0, -1));
     return row;
   }
@@ -276,13 +297,20 @@ function readRow({boxes, hasLeader: hasLeaderBox}: RowOfBoxes, numberEdge: numbe
     return row;
   }
 
-  const number = (isInColumn && plain.match(/^(.*?\D)(\d{1,4})\s*[-–—~]\s*\d{1,4}$/)) || plain.match(/^(.*?)[(\[]?(\d{1,4})[)\]]?\.?$/);
+  const list = numberEdge === null || isInColumn || hasLeader ? readPageList(plain) : null;
+  if (list && /\p{L}/u.test(list.title)) return {...row, text: list.title, page: list.page || null};
+
+  const number = ((isInColumn || numberEdge === null) && plain.match(/^(.*?\D)(\d{1,4})\s*[-–—~]\s*\d{1,4}$/)) || plain.match(/^(.*?)[(\[]?(\d{1,4})[)\]]?\.?$/);
   if (number && (hasLeader || isInColumn || (numberEdge === null && /\s$/.test(number[1])))) {
     const title = number[1].trim();
     // "1.1" or "Chapter 2" on its own line is a numbering, not a title and a page.
     if (title && !/^[\d.]*$/.test(title) && !(BARE_NUMBERING.test(plain) && !hasLeader)) {
       row.page = Number(number[2]) || null;
       row.text = title;
+      if (numberEdge === null) {
+        const height = heightOf(last);
+        row.cell = {pageNum, isInText: true, bbox: [last.bbox[2] - height * (0.9 + number[2].length * 0.5), last.bbox[1], last.bbox[2] + height * 0.3, last.bbox[3]]};
+      }
       return row;
     }
   }
@@ -308,7 +336,9 @@ function findNumberEdge(rows: RowOfBoxes[], width: number): number | null {
       edge = median(near);
     }
   }
-  return most >= Math.max(2, ends.length * 0.5) ? edge : null;
+  // Numbers that follow their titles end anywhere. Next to a real column, next to none stand further right.
+  const beyond = ends.filter((end) => end > edge + width * 0.035).length;
+  return most >= Math.max(2, ends.length * 0.5) && beyond <= ends.length * 0.15 ? edge : null;
 }
 
 /** Some books print the page first: "12  Title". Those numbers climb faster than a numbering would. */
@@ -353,6 +383,9 @@ function cleanTitle(text: string): string {
     .replace(/\s*[【《「『([{（]$/, '')
     .trim();
   title = title.replace(/^[§S$&]\s?(?=\d{1,3}\s?[A-Za-z]?\s?\.)/, '§ ');
+  title = title.replace(/^(\d{1,3}\.)(?=\p{Lu}\p{Ll})/u, '$1 ');
+  // "1,2,3,4" is a list, 1,000 is a number.
+  title = title.replace(/(?<!\d)\d{1,2}(?:\s*,\s*\d{1,2}){1,}(?!\d)/g, (list) => list.split(/\s*,\s*/).join(', '));
   // "PART IIEXPERIMENTAL" has lost its dash.
   title = title.replace(/^((?:PART|CHAPTER|BOOK)\s+[IVX]+)(?=[A-Z]{4})/, '$1 ');
   // "前  言" is a two-character title set wide, not two words.
@@ -431,13 +464,16 @@ function readEntries(original: ContentsPage, sheet: number, usualLineHeight: num
       numberEdge, lineHeight);
     const leading = rows.filter((row) => row.page !== null).length < rows.length * 0.3 ? readLeadingPages(grouped) : null;
     return joinRows(leading ?? rows, numberEdge ?? Math.max(...rows.map((row) => row.x2)), lineHeight)
-      .map((entry) => ({...entry, sheet}));
+      .map((entry) => ({...entry, sheet, isRagged: numberEdge === null}));
   });
 }
 
+/** "22. Things to Do" is not a heading over the next line, however much room there is on both sides. */
+const isNumberedTitle = (title: string) => !title.startsWith('§') && /^(?:decimal|number$)/.test(classify(title));
+
 /** Puts titles that run over several lines back together, and drops what isn't an entry. */
-function joinRows(rows: Row[], edge: number, lineHeight: number): Omit<Entry, 'sheet'>[] {
-  const entries: Omit<Entry, 'sheet'>[] = [];
+function joinRows(rows: Row[], edge: number, lineHeight: number): Omit<Entry, 'sheet' | 'isRagged'>[] {
+  const entries: Omit<Entry, 'sheet' | 'isRagged'>[] = [];
   let open: Row[] = [];
   const left = Math.min(...rows.map((row) => row.x1));
   // Pages are scanned at a slight angle, so the edge to measure from is the one next to the row.
@@ -484,7 +520,7 @@ function joinRows(rows: Row[], edge: number, lineHeight: number): Omit<Entry, 's
       const letter = classify(title) === 'letter' && normalize(title)[0];
       const isName = letter && letter !== 'A' && !rows.some(({text}) => normalize(text).startsWith(`${String.fromCharCode(letter.charCodeAt(0) - 1)}.`));
       const isNumbered = (classify(title) !== 'plain' && !isName) || (/\d/.test(title) && MISREAD_NUMBERING.test(title) && /^\S*\d\S*\./.test(title));
-      const isBelowHeading = !isBare && !classify(cleanTitle(open[0].text)).startsWith('decimal') && open.every(isCentred) && !isCentred(row);
+      const isBelowHeading = !isBare && !isNumberedTitle(cleanTitle(open[0].text)) && open.every(isCentred) && !isCentred(row);
       const isBelowGroup = /[:：]$/.test(normalize(previous.text)) && row.x1 - previous.x1 > lineHeight * 0.5;
       if (!isClose && !isBare || isNumbered || isBelowHeading || isBelowGroup || !(isWide || isBare)) close();
     }
@@ -567,11 +603,28 @@ const HEADINGS: Kind[] = ['part', 'chapter'];
 const isHeading = (entry: Entry) =>
   HEADINGS.includes(entry.kind) || (entry.page === null && UNNUMBERED_CHAPTER.test(normalize(entry.title)));
 
+/** Without a number column each page has its own zero. Puts the numberings of the same style at the same place. */
+function alignRagged(entries: Entry[]): Entry[] {
+  const numbered = entries.filter((entry) => entry.isRagged && entry.kind !== 'plain' && !HEADINGS.includes(entry.kind));
+  const positionOn = (sheet: number, kind: Kind) => {
+    const reaches = numbered.filter((entry) => entry.sheet === sheet && entry.kind === kind).map(({reach}) => reach);
+    return reaches.length >= 2 ? median(reaches) : null;
+  };
+  const shifts = new Map<number, number>();
+  for (const sheet of new Set(numbered.map((entry) => entry.sheet))) {
+    const first = numbered[0].sheet;
+    const kind = [...new Set(numbered.map((entry) => entry.kind))].find((candidate) => positionOn(first, candidate) !== null && positionOn(sheet, candidate) !== null);
+    if (kind) shifts.set(sheet, positionOn(first, kind)! - positionOn(sheet, kind)!);
+  }
+  return entries.map((entry) => entry.isRagged ? {...entry, reach: entry.reach + (shifts.get(entry.sheet) ?? 0)} : entry);
+}
+
 /**
  * The same indent is a little off from one contents page to the next. Moves each page onto the one with the most
  * indents. Where two positions fit, the first line after a heading decides: it is never indented further.
  */
-function alignSheets(entries: Entry[]): Entry[] {
+function alignSheets(unaligned: Entry[]): Entry[] {
+  const entries = alignRagged(unaligned);
   const isPlain = (entry: Entry) => entry.kind === 'plain' && !isHeading(entry);
   const sheets = [...new Set(entries.map((entry) => entry.sheet))].map((sheet) => {
     const reaches = entries.filter((entry) => entry.sheet === sheet && isPlain(entry)).map((entry) => entry.reach);
@@ -643,12 +696,18 @@ function assignLevels(unaligned: Entry[]): number[] {
     }));
   }
 
+  // Headings without a number stand further out than the numbered chapters under them: "Technique", "6. Timing".
+  const topReach = Math.max(...[...reachOfRank.values()].filter((reach) => !Number.isNaN(reach)));
+  const isFurtherOut = (entry?: Entry) => entry?.kind === 'plain' && entry.reach > topReach + 0.7;
+  const isOverNumbered = (entry: Entry, i: number) => isFurtherOut(entry) && !isOuter(entry) && entries[i + 1] && rankOf(entries[i + 1]) === top;
+  const hasOuterHeadings = entries.filter(isOverNumbered).length >= 2;
+
   const lastNumbered = entries.findLastIndex((entry) => entry.kind !== 'plain');
   const hasPlainInside = entries.slice(entries.findIndex((entry) => entry.kind !== 'plain'), lastNumbered).some((entry) => entry.kind === 'plain');
   const deeper = indents.filter((indent) => !(indent > deepestReach - 0.55));
   let previous = top;
   return toLevels(entries.map((entry, i) => {
-    let rank = ranks.get(entry.kind);
+    let rank = hasOuterHeadings && isFurtherOut(entry) ? top - 1 : ranks.get(entry.kind);
     if (rank === undefined && i > lastNumbered && !hasPlainInside) rank = top + indentOf(entry) / 10;
     if (rank === undefined) {
       const near = outerToInner.filter(([, reach]) => Math.abs(reach - entry.reach) < 0.8);
@@ -758,7 +817,17 @@ function dropRunningHeads(entries: Entry[]): Entry[] {
   });
 }
 
-export function parseContents(pages: ContentsPage[]): ParsedContents {
+/** A small picture before a title is read as one Chinese character or so, which stands out in a list in Latin letters. */
+function dropPictures(pages: ContentsPage[]): ContentsPage[] {
+  const text = pages.flatMap((page) => page.boxes.map((box) => box.text)).join('');
+  const han = text.match(/\p{Script=Han}/gu)?.length ?? 0;
+  const latin = text.match(/\p{Script=Latin}/gu)?.length ?? 0;
+  if (!han || han > latin * 0.05) return pages;
+  return pages.map((page) => ({...page, boxes: page.boxes.map((box) => ({...box, text: box.text.replace(/^\p{Script=Han}\s*(?=[\p{Script=Latin}\d])/u, '')}))}));
+}
+
+export function parseContents(original: ContentsPage[]): ParsedContents {
+  const pages = dropPictures(original);
   const lineHeight = median(pages.flatMap((page) => page.boxes.filter((box) => (box.score ?? 1) >= MIN_SCORE && !isLeader(box)).map(heightOf))) || 1;
   const entries = dropTopicParagraphs(repairRomanNumbering(repairNumbering(dropRunningHeads(pages.flatMap((page, sheet) => readEntries(page, sheet, lineHeight))))));
   const levels = assignLevels(entries);
@@ -779,6 +848,7 @@ export function parseContents(pages: ContentsPage[]): ParsedContents {
   const doubtfulCells = entries.flatMap(({cell}, i) => cell && !trusted.has(i) ? [cell] : []);
   const items = entries.flatMap((entry, i): AiTocItem[] => {
     let page = trusted.has(i) ? entry.page : null;
+    let isPageGuessed = false;
     if (page === null) {
       const next = entries.findIndex((_, j) => j > i && trusted.has(j));
       const earlier = entries.findLastIndex((_, j) => j < i && trusted.has(j));
@@ -788,11 +858,17 @@ export function parseContents(pages: ContentsPage[]): ParsedContents {
       // A mark next to the number can add a digit: 1021 between 45 and 232 is 102.
       const digits = String(entry.page ?? '');
       const fitting = digits.length < 2 ? [] : [digits.slice(0, -1), digits.slice(1)].map(Number).filter((number) => number >= from && number <= to);
+      // Or the first digit got lost: 17 between 110 and 120 is 117.
+      const longer = digits.length < 2 || !Number.isFinite(to) ? [] : Array.from({length: 9}, (_, n) => Number(`${n + 1}${digits}`)).filter((number) => number >= from && number <= to);
+      if (!fitting.length && longer.length === 1) fitting.push(longer[0]);
       page = (entry.page === null ? entries[next]?.page : fitting[0]) ?? entries[earlier]?.page ?? entries[next]?.page ?? null;
       if (page === null) return [];
-      if (entry.page !== null || entry.hasLeader || !['part', 'chapter', 'section'].includes(entry.kind)) guessedPages.push(entry.title);
+      if (entry.page !== null || entry.hasLeader || !['part', 'chapter', 'section'].includes(entry.kind)) {
+        guessedPages.push(entry.title);
+        isPageGuessed = true;
+      }
     }
-    return [{title: entry.title, level: levels[i], page}];
+    return [{title: entry.title, level: levels[i], page, ...(isPageGuessed && {isPageGuessed})}];
   });
   return {items, guessedPages, doubtfulCells};
 }

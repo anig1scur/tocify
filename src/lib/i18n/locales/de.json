@@ -276,7 +276,7 @@
     "reading": "Wird auf deinem Gerät gelesen",
     "download": "Modell wird einmalig geladen: {loaded} / {total} MB",
     "done": "Fertig. Prüfe es vor dem Export.",
-    "guessed": "Geschätzte Seitenzahlen:",
+    "guessed": "Geschätzte Seitenzahlen sind gelb markiert ({count}).",
     "failed": "Kein Inhaltsverzeichnis gefunden. Prüfe den Seitenbereich oder nutze KI mit einem API-Schlüssel.",
     "no_model": "Modell nicht geladen. Prüfe deine Verbindung oder nutze KI mit einem API-Schlüssel.",
     "use_key": "Mit einem API-Schlüssel liest KI genauer."

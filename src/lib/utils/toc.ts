@@ -2,6 +2,8 @@ export interface AiTocItem {
   title: string;
   level: number;
   page: number;
+  /** The page number was not read but worked out from the entries around it. */
+  isPageGuessed?: boolean;
 }
 
 

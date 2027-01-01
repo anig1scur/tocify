@@ -276,7 +276,7 @@
     "reading": "Leyendo en tu dispositivo",
     "download": "Descargando el modelo, solo esta vez: {loaded} / {total} MB",
     "done": "Listo. Revísalo antes de exportar.",
-    "guessed": "Números de página estimados:",
+    "guessed": "Los números de página estimados están en amarillo ({count}).",
     "failed": "No se encontró ningún índice. Revisa el rango de páginas o añade una clave API para usar IA.",
     "no_model": "No se pudo cargar el modelo. Revisa tu conexión o añade una clave API para usar IA.",
     "use_key": "Con una clave API, la IA lee con más precisión."

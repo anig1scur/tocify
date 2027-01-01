@@ -88,3 +88,38 @@ await test('writing the model does not know is refused instead of guessed', () =
   assert.equal(isKnownScript(read(['列1咎对是', '1子9|号型', '列2否0|是型'], 0.7)), false);
   assert.equal(isKnownScript(read(['TeopéA', 'MeTOAbI', 'AHaJII3 AaHHbIX'], 0.93)), false);
 });
+
+await test('page numbers can follow their titles, with lists and headings that have no number', () => {
+  const rows = (lines, pageNum) => ({pageNum, width: 600, boxes: lines.map(([x, text], i) => box(text, x, 100 + i * 16, 0.95))});
+  const {items, guessedPages} = parseContents([rows([
+    [40, 'Foreword ix'], [40, 'Beginnings 1'],
+    [60, '1. Warm Light 3'], [75, 'WL 1, 2, 3 8, 9, 11'], [60, '2. A Much Longer Title About Shade 16'],
+    [40, 'Practice 65'], [60, '3.Cold Light 67'], [75, 'CL 1,2 70-74'],
+  ], 1), rows([
+    [160, '4. Mixing 17'], [160, '5. Small Things to Try Out at Home When'], [175, 'the Weather Is Bad 122'], [140, 'Last Words 130'],
+  ], 2)]);
+  assert.deepEqual(outline({items}), [
+    '-Beginnings 1', '--1. Warm Light 3', '---WL 1, 2, 3 8', '--2. A Much Longer Title About Shade 16',
+    '-Practice 65', '--3. Cold Light 67', '---CL 1, 2 70',
+    '--4. Mixing 117', '--5. Small Things to Try Out at Home When the Weather Is Bad 122', '-Last Words 130']);
+  assert.deepEqual(guessedPages, ['4. Mixing']);
+});
+
+const OPS = {save: 1, restore: 2, transform: 3, setTextRenderingMode: 4, showText: 5, paintImageXObject: 6, paintInlineImageXObject: 7, paintImageMaskXObject: 8, paintFormXObjectBegin: 9, paintFormXObjectEnd: 10};
+const {isTextHidden} = await import(compile('text-layer.ts', (source) => source
+  .replace(/^import \{OPS.*$/m, `const OPS = ${JSON.stringify(OPS)};`)));
+
+await test('text that another OCR program left behind a scan is not taken for printed text', async () => {
+  const pageOf = (...operations) => ({
+    getViewport: () => ({width: 400, height: 600}),
+    getOperatorList: async () => ({fnArray: operations.map(([name]) => OPS[name]), argsArray: operations.map(([, ...args]) => args)}),
+  });
+  const text = ['showText', [...'Contents']];
+  const scan = [['save'], ['transform', 400, 0, 0, 600, 0, 0], ['paintImageXObject', 'img'], ['restore']];
+  const logo = [['save'], ['transform', 40, 0, 0, 40, 0, 0], ['paintImageXObject', 'img'], ['restore']];
+  assert.equal(await isTextHidden(pageOf(...scan, ['setTextRenderingMode', 3], text)), true, 'invisible');
+  assert.equal(await isTextHidden(pageOf(text, ...scan)), true, 'behind the picture');
+  assert.equal(await isTextHidden(pageOf(...scan, text)), false, 'printed over a background');
+  assert.equal(await isTextHidden(pageOf(text, ...logo)), false, 'next to a logo');
+  assert.equal(await isTextHidden(pageOf(['save'], ['setTextRenderingMode', 3], ['restore'], text)), false, 'visible again');
+});

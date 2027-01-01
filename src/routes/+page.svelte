@@ -1042,7 +1042,6 @@
     }
   }
 
-  const MAX_GUESSED_TITLES = 10;
   /** Without an API key, the contents pages are read in this browser. */
   $: isReadOnDevice = requiresUserApiKey(customApiConfig.apiKey);
 
@@ -1098,9 +1097,8 @@
       }
 
       if (guessedPages) {
-        const shown = guessedPages.slice(0, MAX_GUESSED_TITLES).map((title) => `· ${title.length > 60 ? `${title.slice(0, 60)}…` : title}`);
-        if (guessedPages.length > shown.length) shown.push('· …');
-        aiWarning = [$t('local_toc.done'), ...(shown.length ? [$t('local_toc.guessed'), ...shown] : []), $t('local_toc.use_key')].join('\n');
+        const count = guessedPages.length;
+        aiWarning = [$t('local_toc.done'), ...(count ? [$t('local_toc.guessed', {values: {count}})] : []), $t('local_toc.use_key')].join('\n');
       }
 
       if (failures.length > 0) {

@@ -11,7 +11,7 @@ import type {AiTocItem} from '$lib/utils/toc';
 
 import {parseContents, type ContentsPage} from './parse-contents';
 import {CONTENTS_IMAGE_SIZE, isKnownScript, recognizeContentsPage} from './recognize-contents';
-import {readTextLayer} from './text-layer';
+import {isTextHidden, readTextLayer} from './text-layer';
 
 interface LocalTocOptions {
   pdfInstance: PDFDocumentProxy;
@@ -40,8 +40,8 @@ const isUsable = ({items, guessedPages}: LocalToc) =>
   items.length >= MIN_ENTRIES && guessedPages.length <= items.length * MAX_GUESSED;
 
 /**
- * Makes an outline from contents pages without an AI provider: from the text in the PDF where there is any, otherwise
- * with OCR, all in this browser. Returns no items when the pages don't read like a contents list.
+ * Makes an outline from contents pages without an AI provider: from the text printed on the page where there is any,
+ * otherwise with OCR, all in this browser. Returns no items when the pages don't read like a contents list.
  */
 export async function generateTocLocally(options: LocalTocOptions): Promise<LocalToc> {
   const {pdfInstance, pages, recognitionIgnoreRegions = [], messages, signal, onProgress, onDownload} = options;
@@ -51,12 +51,18 @@ export async function generateTocLocally(options: LocalTocOptions): Promise<Loca
 
   onProgress?.(0, pages.length);
   const texts = new Map<number, ContentsPage>();
+  const hiddenTexts = new Map<number, ContentsPage>();
   for (const pageNum of pages) {
     signal?.throwIfAborted();
-    const text = await readText(pdfInstance, pageNum, ignoredOn(pageNum));
-    if (text) texts.set(pageNum, text);
+    const {text, isHidden} = await readText(pdfInstance, pageNum, ignoredOn(pageNum));
+    if (text) (isHidden ? hiddenTexts : texts).set(pageNum, text);
   }
   const isTextUsable = isUsable(parseContents([...texts.values()]));
+  /** What another OCR program left in the file. Full of mistakes at times, but better than nothing. */
+  const readHiddenText = (): LocalToc => {
+    const toc = hiddenTexts.size ? parseContents(pages.flatMap((pageNum) => texts.get(pageNum) ?? hiddenTexts.get(pageNum) ?? [])) : NOTHING;
+    return isUsable(toc) ? {items: toc.items, guessedPages: toc.guessedPages} : NOTHING;
+  };
 
   try {
     for (const pageNum of pages) {
@@ -69,11 +75,13 @@ export async function generateTocLocally(options: LocalTocOptions): Promise<Loca
       } else {
         engine ??= await createOcrEngine({size: 'tiny', timeoutMessage: messages.noModel, onDownload, signal}).catch((error) => {
           signal?.throwIfAborted();
+          if (readHiddenText().items.length) return null;
           throw new Error(messages.noModel, {cause: error});
         });
+        if (!engine) return readHiddenText();
         signal?.throwIfAborted();
         const page = await withTimeout(recognize(engine, pdfInstance, pageNum, ignoredOn(pageNum)), OCR_PAGE_PREDICT_TIMEOUT_MS, messages.timeout);
-        if (!isKnownScript(page)) return NOTHING;
+        if (!isKnownScript(page)) return readHiddenText();
         contents.push(page);
       }
       onProgress?.(contents.length, pages.length);
@@ -84,24 +92,26 @@ export async function generateTocLocally(options: LocalTocOptions): Promise<Loca
   signal?.throwIfAborted();
 
   const toc = parseContents(contents);
-  return isUsable(toc) ? {items: toc.items, guessedPages: toc.guessedPages} : NOTHING;
+  return isUsable(toc) ? {items: toc.items, guessedPages: toc.guessedPages} : readHiddenText();
 }
 
-async function readText(instance: PDFDocumentProxy, pageNum: number, ignored: RecognitionIgnoreRegion[]): Promise<ContentsPage | null> {
+async function readText(instance: PDFDocumentProxy, pageNum: number, ignored: RecognitionIgnoreRegion[]): Promise<{text: ContentsPage | null; isHidden?: boolean}> {
   const page = await instance.getPage(pageNum);
   try {
     const text = await readTextLayer(page);
-    if (!text || !ignored.length) return text;
+    if (!text) return {text};
+    const isHidden = await isTextHidden(page);
+    if (!ignored.length) return {text, isHidden};
     const {width, height} = page.getViewport({scale: 1});
     const isIgnored = ([x1, y1, x2, y2]: number[]) => ignored.some((region) => {
       const x = (x1 + x2) / 2 / width;
       const y = (y1 + y2) / 2 / height;
       return x > region.x && x < region.x + region.width && y > region.y && y < region.y + region.height;
     });
-    return {...text, boxes: text.boxes.filter((box) => !isIgnored(box.bbox))};
+    return {text: {...text, boxes: text.boxes.filter((box) => !isIgnored(box.bbox))}, isHidden};
   } catch (error) {
     console.warn(`No text could be read from page ${pageNum}:`, error);
-    return null;
+    return {text: null};
   } finally {
     page.cleanup();
   }

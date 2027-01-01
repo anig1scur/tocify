@@ -275,7 +275,7 @@
     "reading": "Reading on your device",
     "download": "Downloading the model: {loaded} / {total} MB, first time only",
     "done": "Done. Check it before you export.",
-    "guessed": "Estimated page numbers:",
+    "guessed": "Estimated page numbers are marked yellow ({count}).",
     "failed": "No contents list found. Check the page range, or add an API key to use AI.",
     "no_model": "Couldn't load the model. Check your connection, or add an API key to use AI.",
     "use_key": "Add an API key to use AI. It is more accurate."

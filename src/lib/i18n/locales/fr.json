@@ -276,7 +276,7 @@
     "reading": "Lecture sur votre appareil",
     "download": "Téléchargement unique du modèle : {loaded} / {total} Mo",
     "done": "Terminé. Vérifiez avant d'exporter.",
-    "guessed": "Numéros de page estimés :",
+    "guessed": "Les numéros de page estimés sont en jaune ({count}).",
     "failed": "Aucun sommaire trouvé. Vérifiez la plage de pages ou ajoutez une clé API pour utiliser l'IA.",
     "no_model": "Modèle non chargé. Vérifiez votre connexion ou ajoutez une clé API pour utiliser l'IA.",
     "use_key": "Avec une clé API, l'IA lit plus précisément."

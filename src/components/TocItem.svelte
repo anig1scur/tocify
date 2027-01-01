@@ -90,8 +90,8 @@
 
   function handleUpdatePage() {
     const page = Math.floor(editPage);
-    if (!isNaN(page) && page !== item.to) {
-      onUpdate(item, {to: page});
+    if (!isNaN(page) && (page !== item.to || item.isPageGuessed)) {
+      onUpdate(item, {to: page, isPageGuessed: undefined});
     }
   }
 
@@ -403,6 +403,7 @@
         on:keypress={(e) => e.key === 'Enter' && (e.target as HTMLElement).blur()}
         aria-label={$t('toc.page_number')}
         class="toc-field toc-page"
+        class:is-guessed={item.isPageGuessed}
       />
 
       <div class="toc-actions">
@@ -751,6 +752,11 @@
     font-variant-numeric: tabular-nums;
     appearance: textfield;
     -moz-appearance: textfield;
+  }
+
+  .toc-page.is-guessed {
+    border-radius: 4px;
+    background: #fde68a;
   }
 
   .toc-page::-webkit-inner-spin-button,

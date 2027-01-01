@@ -64,7 +64,7 @@ export function cleanTocItems(items: TocItem[]): TocItem[] {
 }
 
 export function buildTree(
-    items: {title: string; level: number; page: number}[]): TocItem[] {
+    items: {title: string; level: number; page: number; isPageGuessed?: boolean}[]): TocItem[] {
   const root: TocItem[] = [];
   const stack: {node: TocItem; level: number}[] = [];
   const uid = new ShortUniqueId({ length: 10 });
@@ -76,6 +76,7 @@ export function buildTree(
       to: item.page,
       children: [],
       open: true,
+      ...(item.isPageGuessed && {isPageGuessed: true}),
     };
     const level = item.level;
 

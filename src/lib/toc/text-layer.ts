@@ -1,4 +1,4 @@
-import type {PDFPageProxy} from 'pdfjs-dist';
+import {OPS, type PDFPageProxy} from 'pdfjs-dist';
 import type {TextItem} from 'pdfjs-dist/types/src/display/api';
 
 import type {ContentsBox, ContentsPage} from './parse-contents';
@@ -6,6 +6,54 @@ import type {ContentsBox, ContentsPage} from './parse-contents';
 /** Characters that fonts without a proper mapping leave behind. */
 const UNREADABLE = /[\u0000-\u0008\u000e-\u001f\ufffd\ue000-\uf8ff]/g;
 const MIN_TEXT_LENGTH = 30;
+
+const INVISIBLE = 3;
+/** A picture this large, as a part of the page, is a scan. */
+const MIN_SCAN_AREA = 0.5;
+
+type Matrix = [number, number, number, number, number, number];
+const multiply = ([a, b, c, d, e, f]: Matrix, [g, h, i, j, k, l]: Matrix): Matrix =>
+  [a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f];
+
+/**
+ * Scans often carry the text that another OCR program read, drawn invisibly or behind the picture. Nobody sees its
+ * mistakes until they end up in an outline.
+ */
+export async function isTextHidden(page: PDFPageProxy): Promise<boolean> {
+  const {fnArray, argsArray} = await page.getOperatorList();
+  const {width, height} = page.getViewport({scale: 1, rotation: 0});
+  let matrix: Matrix = [1, 0, 0, 1, 0, 0];
+  let mode = 0;
+  const saved: {matrix: Matrix; mode: number}[] = [];
+  let visible = 0;
+  let hidden = 0;
+  const save = () => saved.push({matrix, mode});
+  const restore = () => ({matrix, mode} = saved.pop() ?? {matrix, mode});
+
+  fnArray.forEach((fn, i) => {
+    const args = argsArray[i];
+    if (fn === OPS.save) save();
+    else if (fn === OPS.restore || fn === OPS.paintFormXObjectEnd) restore();
+    else if (fn === OPS.transform) matrix = multiply(matrix, args);
+    else if (fn === OPS.paintFormXObjectBegin) {
+      save();
+      if (args?.[0]) matrix = multiply(matrix, args[0]);
+    } else if (fn === OPS.setTextRenderingMode) mode = args[0];
+    else if (fn === OPS.showText) {
+      const length = args[0]?.length ?? 0;
+      if (mode === INVISIBLE) hidden += length;
+      else visible += length;
+    } else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject || fn === OPS.paintImageMaskXObject) {
+      const area = Math.abs(matrix[0] * matrix[3] - matrix[1] * matrix[2]);
+      // Whatever was drawn before is behind the picture now.
+      if (fn !== OPS.paintImageMaskXObject && area > width * height * MIN_SCAN_AREA) {
+        hidden += visible;
+        visible = 0;
+      }
+    }
+  });
+  return hidden > visible;
+}
 
 const heightOf = ({bbox}: ContentsBox) => bbox[3] - bbox[1];
 

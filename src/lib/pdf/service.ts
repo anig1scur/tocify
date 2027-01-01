@@ -14,6 +14,8 @@ export interface TocItem {
   children: TocItem[];
   open?: boolean;
   level?: number;
+  /** An estimate, marked until someone has looked at it. */
+  isPageGuessed?: boolean;
 }
 
 export interface PDFState {

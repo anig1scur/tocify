@@ -276,7 +276,7 @@
     "reading": "Lendo no seu dispositivo",
     "download": "Baixando o modelo, só desta vez: {loaded} / {total} MB",
     "done": "Pronto. Confira antes de exportar.",
-    "guessed": "Números de página estimados:",
+    "guessed": "Os números de página estimados estão em amarelo ({count}).",
     "failed": "Nenhum sumário encontrado. Confira o intervalo de páginas ou adicione uma chave de API para usar IA.",
     "no_model": "Não foi possível carregar o modelo. Confira a conexão ou adicione uma chave de API para usar IA.",
     "use_key": "Com uma chave de API, a IA lê com mais precisão."

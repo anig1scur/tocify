@@ -272,7 +272,7 @@
     "reading": "正在你的设备上识别",
     "download": "首次使用，正在下载模型：{loaded} / {total} MB",
     "done": "已生成，导出前请核对。",
-    "guessed": "这些页码是估计的：",
+    "guessed": "标黄的页码是估计的（{count} 个）。",
     "failed": "没找到目录。请检查页码范围，或填 API Key 用 AI 识别。",
     "no_model": "模型没能加载。请检查网络，或填 API Key 用 AI 识别。",
     "use_key": "填 API Key 用 AI 识别，更准。"
