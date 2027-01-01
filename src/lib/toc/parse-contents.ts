@@ -1,7 +1,7 @@
 import type {AiTocItem} from '$lib/utils/toc';
 
 import {
-  heightOf, joinBoxes, LEADER_CHARS, longestClimb, median, MIN_SCORE, normalize, readPageList, readPageNumber,
+  heightOf, joinBoxes, LEADER_CHARS, longestClimb, median, MIN_SCORE, normalize, readNumerals, readPageList, readPageNumber,
   type Box, type ContentsBox, type ContentsPage, type PageNumberCell, type RowOfBoxes,
 } from './contents-boxes';
 import {readLooseEntries, readSpacedEntries, type LooseEntry} from './loose-contents';
@@ -33,6 +33,7 @@ interface Row {
   cell: PageNumberCell | null;
   /** Right edge of the page number, when it stands in the number column. */
   numberEnd: number | null;
+  isHeading?: boolean;
 }
 
 interface Entry {
@@ -50,39 +51,51 @@ interface Entry {
   kind: Kind;
   /** A heading without a numbering, known from the layout. What follows belongs to it. */
   isGroup?: boolean;
+  /** Belongs to the list although no page number is printed. */
+  isHeading?: boolean;
 }
 
 type Kind =
-  | 'part' | 'chapter' | 'section' | 'number' | 'roman' | 'letter'
+  | 'part' | 'chapter' | 'section' | 'article' | 'item' | 'number' | 'roman' | 'letter'
   | 'cn' | 'cnParen' | 'numberParen' | 'plain'
   | `decimal${number}`;
 
-const CN_NUMBER = '[零〇一二三四五六七八九十百\\d]+';
+const CN_NUMBER = '(?:[零〇一二三四五六七八九十百\\d]+|[ivx]+)';
+/** Korean numbers its parts in Arabic or Chinese numerals, or spells them out. */
+const KO_NUMBER = `(?:${CN_NUMBER}|[일이삼사오육칠팔구십]{1,3})`;
 const WORD_NUMBER = '(?:\\d+|[ivxlc]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)';
 
-const PART = new RegExp(`^(?:(?:part|book|volume)\\s+${WORD_NUMBER}\\b|第\\s*${CN_NUMBER}\\s*(?:部分|部|篇|编|編|卷|辑|輯|单元|單元)|[上中下]\\s*[篇编編卷部])`, 'i');
-const CHAPTER = new RegExp(`^(?:(?:chapter|chap\\.?|lesson|lecture|unit|module|kapitel|chapitre|cap[ií]tulo)[\\s.,:;·'’]*${WORD_NUMBER}\\b|第\\s*${CN_NUMBER}\\s*[章讲講课課回话話])`, 'i');
-const SECTION = new RegExp(`^(?:section\\s+${WORD_NUMBER}\\b|第\\s*${CN_NUMBER}\\s*[节節条條款])`, 'i');
-const DECIMAL = /^(?:\d{1,3}|[A-Z])(?:\s?[.．]\s?\d{1,3})+(?![\d])/;
+const PART = new RegExp(`^(?:(?:part|book|volume)(?:[\\s.·・•-]+${WORD_NUMBER}\\b|\\d{1,2}(?!\\d))|第\\s*${CN_NUMBER}\\s*(?:部分|部(?!落)|篇|编|編|卷|巻|辑|輯|单元|單元)|[上中下前後后序続附]\\s*[篇编編]|本編|[上中下]\\s*[卷巻部]|(?:제\\s*${KO_NUMBER}|\\d{1,2})\\s*[부편권](?=[\\s.:：]|$))`, 'i');
+const CHAPTER = new RegExp(`^(?:(?:chapter|chap\\.?|lesson|lecture|unit|module|kapitel|chapitre|cap[ií]tulo)[\\s.,:;·'’]*${WORD_NUMBER}\\b|第\\s*${CN_NUMBER}\\s*[章讲講课課回话話]|[序終终补補]\\s*章|\\d{1,2}\\s*章|(?:제\\s*${KO_NUMBER}|\\d{1,2})\\s*[장강](?=[\\s.:：]|$))`, 'i');
+const SECTION = new RegExp(`^(?:section\\s+${WORD_NUMBER}\\b|第\\s*${CN_NUMBER}\\s*[节節条條]|(?:제\\s*${KO_NUMBER}|\\d{1,2})\\s*[절항](?=[\\s.:：]|$))`, 'i');
+const DECIMAL = /^(?:(?:\d{1,3}|[A-Z])(?:\s?[.．]\s?\d{1,3})+|\d{1,2}(?:\s?[-·・]\s?\d{1,2}){1,3}(?=\D))(?!\d)/;
 const NUMBER = /^(?:§\s?)?\d{1,3}[a-z]?(?:\s*[.．、:：)）]\s*|\s+)(?=\S)/i;
 /** Small capitals come back in mixed case ("Ix."), so check that it is a numeral at all. */
 const ROMAN = /^(?=[IVXLC])(?:X[CL]|L?X{0,3})(?:I[XV]|V?I{0,3})\s*[.．、:：)]\s*(?=\S)/i;
-const LETTER = /^[A-Z]\s*[.．、:：)]\s+(?=\S)/;
+/** Old books divide a section further: 節, 款, 項. */
+const ARTICLE = new RegExp(`^第\\s*${CN_NUMBER}\\s*款`);
+const ITEM = new RegExp(`^第\\s*${CN_NUMBER}\\s*[項项]`);
+const LETTER = /^(?:[A-Z]\s*[.．、:：)]\s+|[가나다라마바사아자차카타파하]\s*[.)]\s*)(?=\S)/;
 const CN = /^[一二三四五六七八九十]+\s*[、.．]/;
 const CN_PAREN = /^[(（][一二三四五六七八九十]+[)）]/;
 const NUMBER_PAREN = /^[(（]\d{1,2}[)）]/;
 
 /** A numbering with no title of its own yet, such as "Chapter 3" printed above its title. */
-const BARE_NUMBERING = new RegExp(`^(?:(?:part|book|volume|chapter|lesson|lecture|unit|module|section|appendix)[\\s.,:;·'’]*(?:${WORD_NUMBER}|[A-Z])?|第\\s*${CN_NUMBER}\\s*\\p{Script=Han}{1,2}|[\\d.]+)[.:：]?$`, 'iu');
+const BARE_NUMBERING = new RegExp(`^(?:(?:part|book|volume|chapter|lesson|lecture|unit|module|section|appendix)[\\s.,:;·'’]*(?:${WORD_NUMBER}|[A-Z])?|第\\s*${CN_NUMBER}\\s*\\p{Script=Han}{1,2}|제\\s*${KO_NUMBER}\\s*[부편권장강절]|[\\d.]+)[.:：]?$`, 'iu');
 
-const CONTENTS_HEADING = /^(?:[\divxlc]{1,6}\s+)?(?:(?:table\s+of\s+)?contents|(?:brief|detailed)\s+contents|inhalt(?:sverzeichnis)?(?:\s*\/\s*contents)?|sommaire|sommario|table\s+des\s+mati[eè]res|[íi]ndice|sum[áa]rio|目[录錄次]|차례|목차)(?:\s*[(（]?(?:continued|cont(?:'|’)?d\.?|续|續)[)）]?)?(?:\s+[\divxlc]{1,6})?$/i;
+const CONTENTS_HEADING = /^(?:[\divxlc]{1,6}\s+)?(?:(?:table\s+of\s+)?contents|(?:brief|detailed)\s+contents|inhalt(?:sverzeichnis)?(?:\s*\/\s*contents)?|sommaire|sommario|table\s+des\s+mati[eè]res|[íi]ndice|sum[áa]rio|(?:[总總]\s*)?目\s*[录錄録次]|[月日]\s?次|も[くぐ<〈]じ|차\s*[례레]|목\s*차)(?:\s*[(（]?(?:continued|cont(?:'|’)?d\.?|续|續)[)）]?)?(?:\s+[\divxlc]{1,6})?$/i;
 const COLUMN_HEADING = /^(?:(?:chapter|section|lesson)\s+)?pag[ef]s?$|^(?:chapter|section|页码|頁碼|頁)$/i;
-const OUTER_MATTER = /^(?:preface|foreword|introduction|prologue|acknowledge?ments?|about\s+the\s+authors?|epilogue|conclusions?|afterword|bibliography|(?:further\s+)?references|notes|glossary|(?:\p{L}+\s+)?index(?:es)?\b|list\s+of\s+|(?:appendix|appendices|anhang|annexe)(?!\p{L})|附\s*[录錄録]|付録|序|前\s*言|引\s*言|导\s*[论言读]|導\s*[論言讀]|绪\s*论|緒\s*論|后\s*记|後\s*記|跋|结\s*[语论]|結\s*[語論]|致\s*谢|致\s*謝|参考文献|參考文獻|参考書目|索\s*引|译\s*后?\s*记)/iu;
+const OUTER_MATTER_ZH = ['附\\s*[录錄録]', '(?:[自代总總]|推\\s*[荐薦]|作\\s*者|[译譯]\\s*者)?\\s*序(?!\\s*[章编編篇])', '凡\\s*例', '前\\s*[言記记]', '引\\s*言', '导\\s*[论言读]', '導\\s*[論言讀]', '[绪緒]\\s*[论論言]',
+  '[後后]\\s*[記记序]', '跋', '[结結]\\s*[语論语論论語]', '[结結]束[语語]', '尾\\s*[声聲]', '[致鸣鳴]\\s*[谢謝]', '[谢謝]\\s*[辞辭詞词]', '[参參]考[文书書][献獻目]', '索\\s*引', '[译譯]\\s*[后後]?\\s*[记記]', '年\\s*表', '大事[记記]', '出版[说說]明'];
+const OUTER_MATTER_JA = ['はじめに', 'はしがき', 'まえがき', '前書き?', '序\\s*[文説論]', '付\\s*[録記]', '補\\s*[遺論]', 'おわりに', '終わりに', 'あとがき', '後書き?', 'むすび', '結び', '解\\s*[説題]', '引用文献', '謝\\s*辞', '著者(?:紹介|略歴)', '年\\s*譜', '用語(?:集|解説)'];
+const OUTER_MATTER_KO = ['머리\\s*[말글]', '(?:옮긴이|역자|저자|지은이|추천)?\\s*(?:서\\s*문|후\\s*기)(?=\\s*$)', '서\\s*론', '들어가(?:며|는\\s*[말글]|기\\s*전에)', '여는\\s*[말글]', '프롤로그', '일러\\s*두기', '감사의\\s*[말글]', '추천사', '옮긴이의?\\s*[말글]', '맺음말', '맺는\\s*[말글]', '나가(?:며|는\\s*[말글])',
+  '닫는\\s*[말글]', '에필로그', '결\\s*론', '부\\s*록', '참고\\s*(?:문헌|자료|도서)', '찾아\\s*보기', '색\\s*인', '용어\\s*(?:해설|설명|집|정리)', '연\\s*[표보]'];
+const OUTER_MATTER = new RegExp(`^(?:preface|foreword|introduction|prologue|acknowledge?ments?|about\\s+the\\s+authors?|epilogue|conclusions?|afterword|bibliography|(?:further\\s+)?references|notes|glossary|(?:\\p{L}+\\s+)?index(?:es)?\\b|list\\s+of\\s+|(?:appendix|appendices|anhang|annexe)(?!\\p{L})|${[...OUTER_MATTER_ZH, ...OUTER_MATTER_JA, ...OUTER_MATTER_KO].join('|')})`, 'iu');
 
 /** Headings that stand over entries of their own, like a chapter, without a number. */
-const UNNUMBERED_CHAPTER = /^(?:introduction|conclusions?|epilogue|prologue|appendix.*|附\s*[录錄録].*|引\s*言|导\s*[论言]|導\s*[論言]|绪\s*论|緒\s*論|结\s*[语论]|結\s*[語論])$/i;
+const UNNUMBERED_CHAPTER = /^(?:introduction|conclusions?|epilogue|prologue|appendix.*|附\s*[录錄録].*|引\s*言|导\s*[论言]|導\s*[論言]|绪\s*论|緒\s*論|结\s*[语论]|結\s*[語論]|序\s*[論説]|緒\s*言|付\s*録.*|はじめに|おわりに|[서결]\s*론|부\s*록.*|들어가며|나가며|프롤로그|에필로그)$/i;
 
-const CLOSING_MATTER = /^(?:(?:\p{L}+\s+){0,2}(?:bibliography|index|credits|chronology|notes|glossary|contributors)\b|index\b|list\s+of\s+)/iu;
+const CLOSING_MATTER = /^(?:(?:\p{L}+\s+){0,2}(?:bibliography|index|credits|chronology|notes|glossary|contributors)\b|index\b|list\s+of\s+|[参參]考文[献獻]|索\s*引|[後后]\s*[記记]|跋|あとがき|찾아\s*보기|참고\s*문헌)/iu;
 
 const LEADER_RUN = new RegExp(`(?:[${LEADER_CHARS}]\\s*){3,}`, 'g');
 const TRAILING_LEADER = new RegExp(`[\\s${LEADER_CHARS}]+$`);
@@ -232,7 +245,7 @@ function readRow({boxes, hasLeader: hasLeaderBox}: RowOfBoxes, numberEdge: numbe
   const x2 = Math.max(...boxes.map(({bbox}) => bbox[2]));
   const last = boxes[boxes.length - 1];
   const row: Row = {
-    text: '', x1, x2, page: null, isFrontMatter: false, hasLeader: hasLeaderBox, cell: null, numberEnd: null,
+    text: '', x1, x2, page: null, isFrontMatter: false, hasLeader: hasLeaderBox, cell: null, numberEnd: null, isHeading: last.isHeading,
     y1: Math.min(...boxes.map(({bbox}) => bbox[1])),
     y2: Math.max(...boxes.map(({bbox}) => bbox[3])),
   };
@@ -315,8 +328,10 @@ function classify(title: string): Kind {
   if (PART.test(text)) return 'part';
   if (CHAPTER.test(text)) return 'chapter';
   if (SECTION.test(text)) return 'section';
+  if (ARTICLE.test(text)) return 'article';
+  if (ITEM.test(text)) return 'item';
   const decimal = text.match(DECIMAL);
-  if (decimal) return `decimal${decimal[0].split(/[.．]/).length}`;
+  if (decimal) return `decimal${decimal[0].split(/[.．·・-]/).length}`;
   if (CN_PAREN.test(text)) return 'cnParen';
   if (CN.test(text)) return 'cn';
   if (NUMBER_PAREN.test(text)) return 'numberParen';
@@ -332,12 +347,17 @@ function cleanTitle(text: string): string {
   let title = text
     .replace(LEADER_RUN, ' ')
     .replace(/\s+/g, ' ')
-    .replace(isQuoted ? /^\s+/ : /^[\s•·■●◆▪□*:,.'"`~|_-]+(?=\S)/, '')
+    .replace(isQuoted ? /^\s+/ : /^[\s•·■●◆▪□*:,.'"`~|_—–ー-]+(?=\S)/, '')
     .replace(endsQuoted ? /\s+$/ : TRAILING_LEADER, '')
     .replace(/\s*[【《「『([{（]$/, '')
     .trim();
   title = title.replace(/^[§S$&]\s?(?=\d{1,3}\s?[A-Za-z]?\s?\.)/, '§ ');
   title = title.replace(/^(\d{1,3}\.?)(?=\p{Lu}\p{Ll})/u, '$1 ');
+  title = title.replace(/^(\d{1,3}\.)(?=\p{Script=Hangul})/u, '$1 ');
+  title = title.replace(/^(0\d)(?=\p{L})/u, '$1 ');
+  title = title.replace(/^(\d{1,2})((?:\s?[·・]\s?\d{1,2}){1,3})(?!\d)\s*/, (_, first, rest) => `${first}${rest.replace(/[\s·・]+/g, '.')} `);
+  // "1 -5의사결정" is section 1-5.
+  title = title.replace(/^(\d{1,2}(?:\s?-\s?\d{1,2}){1,3})\s*(?=\p{L})/u, (numbering) => `${numbering.replace(/\s/g, '')} `);
   // Old style figures: "I9I5-I933".
   title = title.replace(/(?<![\p{L}\d])[I1][\dI]{3}(?![\p{L}\d])/gu, (year) => /\d/.test(year) ? year.replace(/I/g, '1') : year);
   // "1,2,3,4" is a list, 1,000 is a number.
@@ -345,8 +365,8 @@ function cleanTitle(text: string): string {
   // "PART IIEXPERIMENTAL" has lost its dash.
   title = title.replace(/^((?:PART|CHAPTER|BOOK)\s+[IVX]+)(?=[A-Z]{4})/, '$1 ');
   // "前  言" is a two-character title set wide, not two words.
-  if (/^\p{Script=Han}(?:\s\p{Script=Han}){1,3}$/u.test(title)) title = title.replace(/\s/g, '');
-  const numbering = title.match(new RegExp(`^(?:第\\s*${CN_NUMBER}\\s*(?:部分|单元|單元|[部篇编編卷辑輯章讲講课課回话話节節条條款])|\\d{1,3}(?:[.．]\\d{1,3})+)(?=[^\\s\\d.．:：、])`));
+  if (/^(?:\p{Script=Han}(?:\s\p{Script=Han}){1,3}|\p{Script=Hangul}(?:\s\p{Script=Hangul}){1,3})$/u.test(title)) title = title.replace(/\s/g, '');
+  const numbering = title.match(new RegExp(`^(?:第\\s*${CN_NUMBER}\\s*(?:部分|单元|單元|[部篇编編卷辑輯章讲講课課回话話节節条條款項项])(?!の)|\\d{1,3}(?:[.．]\\d{1,3})+)(?=[^\\s\\d.．:：、])`));
   return numbering ? `${numbering[0]} ${title.slice(numbering[0].length)}` : title;
 }
 
@@ -358,14 +378,16 @@ function isMisreadHeading(text: string): boolean {
 
 /** Drops what isn't part of the list: library stamps above the heading, "Page" above the numbers, marks in the margin. */
 function dropSurroundings(page: ContentsPage): ContentsPage {
-  const heading = page.boxes.find((box) => CONTENTS_HEADING.test(normalize(box.text)));
+  const headings = page.boxes.filter((box) => CONTENTS_HEADING.test(normalize(box.text)));
+  // At the foot of a page it is printed next to the number of the page.
+  const heading = headings.find(({bbox}) => page.boxes.filter((box) => box.bbox[3] < bbox[1]).length < page.boxes.length / 2);
   const boxes = page.boxes.filter((box) => {
     const text = normalize(box.text).replace(TRAILING_LEADER, '');
     const isSideways = text.length > 2 && heightOf(box) > (box.bbox[2] - box.bbox[0]) * 1.5;
     const isAbove = heading !== undefined && box.bbox[3] < (heading.bbox[1] + heading.bbox[3]) / 2;
     // "TABLE", "OF" and "CONTENTS" set wide apart.
     const isOfHeading = heading !== undefined && /^(?:table(?:\s+of)?|of)$/i.test(text) && box.bbox[1] < heading.bbox[3] && box.bbox[3] > heading.bbox[1];
-    return !isSideways && !isAbove && !COLUMN_HEADING.test(text) && box !== heading && !isOfHeading && !isMisreadHeading(text);
+    return !isSideways && !isAbove && !COLUMN_HEADING.test(text) && !headings.includes(box) && !isOfHeading && !isMisreadHeading(text);
   });
   return {...page, boxes};
 }
@@ -377,9 +399,12 @@ function dropMarginNotes(boxes: ContentsBox[]): ContentsBox[] {
   const starts = boxes.filter((box) => /\p{L}{2}/u.test(box.text) && (box.score ?? 1) > 0.9).map(({bbox}) => bbox[0]);
   const left = Math.min(...starts.filter((start) => starts.filter((other) => Math.abs(other - start) < height * 0.4).length >= 3));
   if (!Number.isFinite(left)) return boxes;
+  // Numbers below each other are a column of the list, however unsure each one is.
+  const numberings = boxes.filter(({text}) => /^\d[\d\s.．·・:-]*$/.test(normalize(text)));
   return boxes.flatMap((box) => {
     const text = normalize(box.text);
     const isNumbering = /^[IVXLC\d]+[.．、]?$/.test(text) || classify(`${text} x`) !== 'plain';
+    if (isNumbering && /\d/.test(text) && numberings.filter(({bbox}) => Math.abs(bbox[0] - box.bbox[0]) < height * 0.4).length >= 3) return [box];
     if (box.bbox[0] > left - height * 0.7 || (isNumbering && (box.score ?? 1) > 0.8)) return [box];
     const middle = (box.bbox[1] + box.bbox[3]) / 2;
     const isBeforeTitle = boxes.some((other) =>
@@ -443,7 +468,10 @@ function readEntries(original: ContentsPage, sheet: number, usualLineHeight: num
 
 const isOuterMatter = (title: string) => OUTER_MATTER.test(normalize(title));
 
-const joinLines = (lines: string[]) => cleanTitle(lines.reduce((title, line) => {
+/** "3 Files ● Opening a file": what stands behind the mark is a list next to the titles. */
+const dropListBeside = (line: string) => line.replace(/^(.*?\p{L}{2}.*?)\s*[●◆■▼]\s*\S.*$/u, '$1');
+
+const joinLines = (lines: string[]) => cleanTitle(lines.map(dropListBeside).reduce((title, line) => {
   const next = line.trim();
   if (!/\p{L}-$/u.test(title)) return `${title} ${next}`;
   return /^\p{Ll}/u.test(next) && !/^(?:and|or|und|oder|et|y)\b/.test(next) ? title.slice(0, -1) + next : title + (/^\p{Lu}/u.test(next) ? '' : ' ') + next;
@@ -482,11 +510,11 @@ function joinRows(rows: Row[], edge: number, lineHeight: number): Omit<Entry, 's
     return near.length >= 3 ? median(near.map((other) => other.numberEnd!)) : edge;
   };
 
-  const add = (lines: Row[]) => {
+  const add = (lines: Row[], isGroup = false) => {
     const title = joinLines(lines.map(({text}) => text));
     if (!/[\p{L}\d]/u.test(title) || CONTENTS_HEADING.test(normalize(title)) || COLUMN_HEADING.test(normalize(title))) return;
-    const {page, cell, hasLeader} = lines[lines.length - 1];
-    entries.push({title, page, cell, hasLeader, kind: classify(title), reach: (edgeNear(lines[0]) - lines[0].x1) / lineHeight});
+    const {page, cell, hasLeader, isHeading} = lines[lines.length - 1];
+    entries.push({title, page, cell, hasLeader, ...(isHeading && {isHeading}), ...(isGroup && {isGroup}), kind: classify(title), reach: (edgeNear(lines[0]) - lines[0].x1) / lineHeight});
   };
   const isCentred = (row: Row) => {
     const before = row.x1 - left;
@@ -496,16 +524,45 @@ function joinRows(rows: Row[], edge: number, lineHeight: number): Omit<Entry, 's
   const close = () => {
     // Headings such as "Part II" can lack a page, and OCR can miss one. A plain line without a page is a stray line.
     const title = cleanTitle(open.map((line) => line.text.trim()).join(' '));
-    const isHeading = classify(title) !== 'plain' && /\p{Script=Han}{2}|\p{L}{3}/u.test(title);
+    const isHeading = classify(title) !== 'plain' && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]{2}|\p{L}{3}/u.test(title);
     const isGroup = /[:：]$/.test(normalize(open.at(-1)?.text ?? ''));
     if (open.length && (isHeading || isGroup || open[open.length - 1].hasLeader || UNNUMBERED_CHAPTER.test(normalize(title)))) add(open);
     open = [];
   };
 
+  // The numbers start again under every heading: "Games", "1. Chess", "2. Go", "Business", "1. Accounts".
+  const isLoose = (row?: Row) => row !== undefined && row.page === null && !row.hasLeader
+    && classify(cleanTitle(row.text)) === 'plain' && /\p{L}{2}/u.test(cleanTitle(row.text)) && !CONTENTS_HEADING.test(normalize(cleanTitle(row.text)));
+  const groups = rows.flatMap((row, i) => {
+    if (!/^(?:1\s*[.．)]|0\s?1)\s*\D/.test(normalize(row.text)) || !isLoose(rows[i - 1])) return [];
+    let start = i - 1;
+    const isSameHeading = (upper: Row, lower: Row) => lower.y1 - upper.y2 < lineHeight && Math.abs((upper.y2 - upper.y1) / (lower.y2 - lower.y1) - 1) < 0.25;
+    while (start > 0 && i - start < 3 && isLoose(rows[start - 1]) && isSameHeading(rows[start - 1], rows[start])) start--;
+    return rows[start - 1]?.page !== null || rows.slice(0, start).every(({page}) => page === null) ? [rows.slice(start, i)] : [];
+  });
+
+  // Where sections have pages, a section without one goes on in the next line.
+  const kinds = rows.map(({text}) => classify(cleanTitle(text)));
+  const havePages = (kind: Kind) => {
+    const pages = rows.filter((_, i) => kinds[i] === kind).map(({page}) => page);
+    return pages.filter((page) => page !== null).length >= Math.max(3, pages.length * 0.6);
+  };
+
   for (const row of rows) {
     const title = cleanTitle(row.text);
+    if (row.isHeading && !CONTENTS_HEADING.test(normalize(title))) {
+      close();
+      add([row]);
+      continue;
+    }
     if (row.isFrontMatter || !/[\p{L}\d]/u.test(title) || CONTENTS_HEADING.test(normalize(title))) {
       close();
+      continue;
+    }
+    const group = groups.length >= 2 && groups.find((lines) => lines.includes(row));
+    if (group) {
+      close();
+      if (row === group[0]) add(group, true);
       continue;
     }
     const previous = open.at(-1);
@@ -519,7 +576,9 @@ function joinRows(rows: Row[], edge: number, lineHeight: number): Omit<Entry, 's
       const isNumbered = (classify(title) !== 'plain' && !isName) || (/\d/.test(title) && MISREAD_NUMBERING.test(title) && /^\S*\d\S*\./.test(title));
       const isBelowHeading = !isBare && !isNumberedTitle(cleanTitle(open[0].text)) && open.every(isCentred) && !isCentred(row);
       const isBelowGroup = /[:：]$/.test(normalize(previous.text)) && row.x1 - previous.x1 > lineHeight * 0.5;
-      if (!isClose && !isBare || isNumbered || isBelowHeading || isBelowGroup || !(isWide || isBare)) close();
+      const firstKind = classify(cleanTitle(open[0].text));
+      const isHanging = firstKind.startsWith('decimal') && row.x1 - open[0].x1 > lineHeight && havePages(firstKind);
+      if (!isClose && !isBare || isNumbered || isBelowHeading || isBelowGroup || !(isWide || isBare || isHanging)) close();
     }
     open.push(row);
     if (row.page !== null) {
@@ -537,7 +596,7 @@ function joinRows(rows: Row[], edge: number, lineHeight: number): Omit<Entry, 's
 function rankKinds(entries: Entry[]): Map<Kind, number> {
   const kinds = new Set(entries.map((entry) => entry.kind));
   const has = (kind: Kind) => kinds.has(kind);
-  const ranks = new Map<Kind, number>([['part', 0], ['chapter', 10], ['section', 20]]);
+  const ranks = new Map<Kind, number>([['part', 0], ['chapter', 10], ['section', 20], ['article', 22], ['item', 24]]);
   for (let depth = 2; depth <= 6; depth++) ranks.set(`decimal${depth}`, depth * 10);
   // Some books divide sections into chapters.
   const indexOf = (kind: Kind) => entries.findIndex((entry) => entry.kind === kind);
@@ -547,7 +606,7 @@ function rankKinds(entries: Entry[]): Map<Kind, number> {
   if (has('section') && has('decimal2') && !has('chapter')) ranks.set('section', 10);
 
   // What a style hangs under depends on which outer styles the book uses.
-  let next = has('section') ? 30 : has('chapter') ? 20 : 10;
+  let next = has('section') || has('article') || has('item') ? 30 : has('chapter') ? 20 : 10;
   if (has('roman')) {
     const outer = !has('chapter') && (has('number') || has('letter') || hasDecimals);
     ranks.set('roman', outer ? 5 : next);
@@ -665,7 +724,7 @@ function assignLevels(unaligned: Entry[]): number[] {
   const count = (kind: Kind) => original.filter((entry) => entry.kind === kind).length;
   const entries = original.map((entry): Entry =>
     HEADINGS.includes(entry.kind) || entry.kind === 'plain' || original.length < 8 || count(entry.kind) > 1 ? entry : {...entry, kind: 'plain'})
-    .map((entry, _, all): Entry => entry.kind === 'letter' && !all.some((other) => /^A\s*[.．、]/.test(other.title)) ? {...entry, kind: 'plain'} : entry);
+    .map((entry, _, all): Entry => entry.kind === 'letter' && !all.some((other) => /^[A가]\s*[.．、)]/.test(other.title)) ? {...entry, kind: 'plain'} : entry);
   const numbered = entries.filter((entry) => entry.kind !== 'plain');
   const plain = entries.filter((entry) => entry.kind === 'plain');
   const indents = findIndents(plain.map((entry) => entry.reach));
@@ -799,6 +858,87 @@ function repairRomanNumbering(entries: Entry[]): Entry[] {
   });
 }
 
+const CN_DIGITS: Record<string, number> = {〇: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10};
+/** In vertical print IV and VI fill one square, which looks like an N and a W. */
+const ROMANS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const readRoman = (token: string) => ({N: 4, W: 6})[token] ?? (ROMANS.indexOf(token) + 1 || null);
+const ATTACHED = [
+  {kind: 'roman', token: /^([IVX]{1,4}|[NW])\s*(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}『「〈《])/u, read: readRoman, write: (value: number) => ROMANS[value - 1]},
+  {kind: 'cn', token: /^([〇一二三四五六七八九十]{1,3})(?<!一(?=[切般部方定]))\s*(?=[\p{L}『「〈《])/u, read: (token: string) => readNumerals([...token].map((digit) => CN_DIGITS[digit])), write: null},
+] as const;
+
+/** "一序", "二初期の論理学", "三知識論" are numbered, although nothing stands between the number and the title. */
+function splitAttachedNumbering(entries: Entry[]): Entry[] {
+  return ATTACHED.reduce((current, {kind, token, read, write}) => {
+    const numbered = current.flatMap((entry, i) => {
+      const match = entry.kind === 'plain' ? entry.title.match(token) : null;
+      const value = match && read(match[1]);
+      return match && value ? [{i, value, match}] : [];
+    });
+    const inOrder = numbered.filter(({value}, n) => numbered[n - 1]?.value === value - 1 || numbered[n + 1]?.value === value + 1);
+    if (inOrder.length < 3) return current;
+    const result = [...current];
+    for (const {i, value, match} of inOrder) {
+      result[i] = {...current[i], kind, title: `${write?.(value) ?? match[1]} ${current[i].title.slice(match[0].length)}`};
+    }
+    return result;
+  }, entries);
+}
+
+/** "1.868000シリーズ" after 1.7 is section 1.8 about the 68000, and "3: 12" after 3.11 is section 3.12. */
+function repairDecimals(entries: Entry[]): Entry[] {
+  let last = [0, 0];
+  return entries.map((entry) => {
+    const match = entry.title.match(/^(\d{1,2})(\s?[.．:]\s?)(\d+)(?!\d)\s*/);
+    if (!match) return entry;
+    const [numbering, chapter, separator, digits] = match;
+    const before = Number(chapter) === last[0] ? last[1] : 0;
+    const next = String(before + 1);
+    const isAttached = digits.length > 2 && digits.startsWith(next);
+    const isSpaced = separator.length > 1 || separator === ':';
+    if (isSpaced && !(Number(digits) > before && Number(digits) <= before + 3)) return entry;
+    last = [Number(chapter), Number(isAttached ? next : digits)];
+    if (!isAttached && !isSpaced) return entry;
+    const title = `${isAttached ? digits.slice(next.length) : ''}${entry.title.slice(numbering.length)}`;
+    return {...entry, kind: 'decimal2', title: `${chapter}.${isAttached ? next : digits} ${title}`};
+  });
+}
+
+/** Between 6 and 8 stands 7, and between 6.3 and 6.6 stand 6.4 and 6.5, even when their numbers could not be read. */
+function fillNumbering(entries: Entry[]): Entry[] {
+  const read = ({kind, title}: Entry) => {
+    const match = title.match(kind === 'number' ? /^()(\d{1,3})/ : kind === 'decimal2' ? /^(\d{1,2}[.．-])(\d{1,2})/ : /(?!)/);
+    return match && {kind, prefix: match[1], number: Number(match[2])};
+  };
+  const result = [...entries];
+  for (let i = 0; i < entries.length; i++) {
+    const from = read(result[i]);
+    const end = from ? result.findIndex((entry, j) => j > i && entry.kind === from.kind) : -1;
+    const to = end > i + 1 ? read(result[end]) : null;
+    const between = result.slice(i + 1, end);
+    if (!from || !to || to.prefix !== from.prefix || to.number - from.number !== between.length + 1) continue;
+    if (!between.every(({kind}) => kind === 'plain' || (from.kind === 'decimal2' && kind === 'number'))) continue;
+    between.forEach((entry, n) => {
+      const number = from.number + n + 1;
+      const hasNumber = entry.kind === 'number' && Number(entry.title.match(/^\d+/)?.[0]) === number;
+      result[i + 1 + n] = {...entry, kind: from.kind, title: hasNumber ? from.prefix + entry.title : entry.title};
+    });
+  }
+  return result;
+}
+
+/** The line above "5.1" is chapter 5, even when its number is printed in a box and could not be read. */
+function findChapters(entries: Entry[]): Entry[] {
+  const isFirst = ({kind, title}: Entry) => kind === 'decimal2' && /^\d{1,2}[.．-]1(?!\d)/.test(title);
+  const isAbove = (entry: Entry, i: number) => ['plain', 'number'].includes(entry.kind) && Boolean(entries[i + 1]) && isFirst(entries[i + 1]);
+  // "2 Time" without a page over "1 Past", "2 Present".
+  const isOverList = (entry: Entry, i: number) =>
+    entry.kind === 'number' && entry.page === null && entries[i + 1]?.kind === 'number' && /^1(?!\d)/.test(entries[i + 1].title);
+  const isSummary = ({title}: Entry) => /^第.{1,4}章\s*(?:の|[总總][结結]|小[结結]|[习習][题題])/.test(title);
+  const rules = [...(entries.filter(isFirst).length >= 3 ? [isAbove] : []), isOverList].filter((rule) => entries.filter(rule).length >= 2);
+  return entries.map((entry, i) => rules.some((rule) => rule(entry, i)) ? {...entry, kind: 'chapter'} : isSummary(entry) ? {...entry, kind: 'plain'} : entry);
+}
+
 /** The top of a page can repeat the title of a chapter, with the number of the contents page itself. */
 function dropRunningHeads(entries: Entry[]): Entry[] {
   return entries.filter((entry, i) => {
@@ -820,7 +960,10 @@ function dropPictures(pages: ContentsPage[]): ContentsPage[] {
 export function parseContents(original: ContentsPage[]): ParsedContents {
   const pages = dropPictures(original);
   const lineHeight = median(pages.flatMap((page) => page.boxes.filter((box) => (box.score ?? 1) >= MIN_SCORE && !isLeader(box)).map(heightOf))) || 1;
-  const entries = dropTopicParagraphs(repairRomanNumbering(repairNumbering(dropRunningHeads(pages.flatMap((page, sheet) => readEntries(page, sheet, lineHeight))))));
+  const read = dropRunningHeads(pages.flatMap((page, sheet) => readEntries(page, sheet, lineHeight)));
+  const numberedEntries = [repairNumbering, repairRomanNumbering, splitAttachedNumbering, repairDecimals, fillNumbering, findChapters]
+    .reduce((current, repair) => repair(current), read);
+  const entries = dropTopicParagraphs(numberedEntries);
   const levels = assignLevels(entries);
   const numbered = entries.flatMap((entry, i) => entry.page === null ? [] : [i]);
   const pageAt = (n: number) => entries[numbered[n]].page!;
@@ -848,13 +991,17 @@ export function parseContents(original: ContentsPage[]): ParsedContents {
       const to = entries[next]?.page ?? Infinity;
       // A mark next to the number can add a digit: 1021 between 45 and 232 is 102.
       const digits = String(entry.page ?? '');
+      const atEnd = entry.page === null && entry.title.match(/^(.*\p{L}.*?)\s+(\d{1,4})$/u);
+      if (atEnd && Number(atEnd[2]) >= from && Number(atEnd[2]) <= to && Number.isFinite(to)) {
+        return [{title: atEnd[1], level: levels[i], page: Number(atEnd[2])}];
+      }
       const fitting = digits.length < 2 ? [] : [digits.slice(0, -1), digits.slice(1)].map(Number).filter((number) => number >= from && number <= to);
       // Or the first digit got lost: 17 between 110 and 120 is 117.
       const longer = digits.length < 2 || !Number.isFinite(to) ? [] : Array.from({length: 9}, (_, n) => Number(`${n + 1}${digits}`)).filter((number) => number >= from && number <= to);
       if (!fitting.length && longer.length === 1) fitting.push(longer[0]);
       page = (entry.page === null ? entries[next]?.page : fitting[0]) ?? entries[earlier]?.page ?? entries[next]?.page ?? null;
       if (page === null) return [];
-      if (entry.page !== null || entry.hasLeader || !(entry.isGroup || ['part', 'chapter', 'section'].includes(entry.kind))) {
+      if (entry.page !== null || entry.hasLeader || !(entry.isGroup || entry.isHeading || ['part', 'chapter', 'section'].includes(entry.kind))) {
         guessedPages.push(entry.title);
         isPageGuessed = true;
       }

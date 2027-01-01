@@ -6,12 +6,13 @@
 
 const UPSTREAM = 'https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/';
 
-const FILES = new Set(
-  ['tiny', 'small', 'medium'].flatMap((size) => [
+const FILES = new Set([
+  ...['tiny', 'small', 'medium'].flatMap((size) => [
     `PP-OCRv6_${size}_det_onnx_infer.tar`,
     `PP-OCRv6_${size}_rec_onnx_infer.tar`,
   ]),
-);
+  'korean_PP-OCRv5_mobile_rec_onnx_infer.tar',
+]);
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

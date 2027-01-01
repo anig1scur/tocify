@@ -7,6 +7,8 @@ export interface ContentsBox {
   text: string;
   bbox: Box;
   score?: number;
+  /** A heading of the list that is printed without a page number. */
+  isHeading?: boolean;
 }
 
 export interface ContentsPage {
@@ -96,4 +98,21 @@ export function longestClimb(pages: number[]): Set<number> {
   const kept = new Set<number>();
   for (let i = pages.length ? best : -1; i >= 0; i = before[i]) kept.add(i);
   return kept;
+}
+
+/** "一〇五" and "百五" are both 105. */
+export function readNumerals(digits: number[]): number | null {
+  if (!digits.length) return null;
+  if (!digits.some((digit) => digit >= 10)) return Number(digits.join('')) || null;
+  let total = 0;
+  let digit: number | null = null;
+  for (const value of digits) {
+    if (value < 10) {
+      digit = value;
+    } else {
+      total += (digit ?? 1) * value;
+      digit = null;
+    }
+  }
+  return total + (digit ?? 0);
 }

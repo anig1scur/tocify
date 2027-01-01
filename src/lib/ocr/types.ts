@@ -8,6 +8,7 @@ export type LocalOcrEngine = {
 };
 
 export type OcrModelSize = 'tiny' | 'small' | 'medium';
+export type OcrRecognizer = 'japanese' | 'korean';
 export type OcrResolutionQuality = 'low' | 'standard' | 'high' | 'ultra';
 export type OcrTreeSortMode = 'reading' | 'confidence';
 export type OcrBackend = 'auto' | 'wasm';

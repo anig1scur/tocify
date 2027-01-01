@@ -16,9 +16,9 @@ const loose = compile('loose-contents.ts', withBoxes);
 const parser = compile('parse-contents.ts', (source) => withBoxes(source).replace("'./loose-contents'", `'${loose}'`));
 const {parseContents} = await import(parser);
 const {readPageNumber} = await import(boxes);
-const {isKnownScript} = await import(compile('recognize-contents.ts', (source) => withBoxes(source)
-  .replace("'./parse-contents'", `'${parser}'`)
-  .replace(/^import \{convertLocalResult\}.*$/m, 'const convertLocalResult = null;')));
+const {isKnownScript, isSettled, pickReading, recognizersFor} = await import(compile('choose-recognizer.ts', (source) => withBoxes(source)
+  .replace("'./parse-contents'", `'${parser}'`)));
+const {isVertical, turnVertical} = await import(compile('vertical-contents.ts', withBoxes));
 
 const SIZE = 10;
 const widthOf = (text) => [...text].reduce((sum, character) => sum + (/\p{Script=Han}/u.test(character) ? SIZE : SIZE / 2), 0);
@@ -87,7 +87,7 @@ await test('letters that look like digits count only in the number column', () =
 });
 
 await test('writing the model does not know is refused instead of guessed', () => {
-  const read = (titles, score) => page(titles.map((title, i) => [60, title, String(i * 5 + 1)]), {score});
+  const read = (titles, score) => page(titles.map((title, i) => [60, title, String(i * 5 + 1)]), {score}).boxes;
   assert.equal(isKnownScript(read(['Early maps', 'Printed maps', 'Coast and islands'], 0.97)), true);
   assert.equal(isKnownScript(read(['列1咎对是', '1子9|号型', '列2否0|是型'], 0.7)), false);
   assert.equal(isKnownScript(read(['TeopéA', 'MeTOAbI', 'AHaJII3 AaHHbIX'], 0.93)), false);
@@ -178,4 +178,108 @@ await test('white space tells which lines belong to one title', () => {
   assert.deepEqual(outline(parseContents([sheet(lines)])), [
     '-Small Machines: Clocks, Locks, and Toys 14', '-The Quiet Workshop 24', '-Springs and Levers: A Beginning 32', '-Chronology 90', '-Index 98',
   ]);
+});
+
+await test('the writing on the page decides which model reads it', () => {
+  const read = (titles, score) => page(titles.map((title, i) => [60, title, String(i * 5 + 1)]), {score}).boxes;
+  assert.deepEqual(recognizersFor('en', ''), ['default', 'japanese', 'korean']);
+  assert.equal(recognizersFor('zh-Hant', '')[0], 'japanese');
+  assert.equal(recognizersFor('zh', '')[0], 'default');
+  assert.equal(recognizersFor('en', '우리 마을의 작은 도서관 이야기')[0], 'korean');
+  assert.equal(isSettled('default', read(['Early maps', 'Printed maps'], 0.96)), true);
+  assert.equal(isSettled('default', read(['第一章 山中的小路', '第二章 河边的房子', '第三章 冬天的早晨'], 0.99)), true);
+  assert.equal(isSettled('default', read(['第一章 鄉間書業', '第二章 舊時學堂', '第三章 戰後經濟'], 0.99)), false, 'traditional');
+  assert.equal(isSettled('default', read(['第一章 山D小路', '第二章 川D家屋', '第三章 冬D朝食'], 0.97)), false, 'の read as D');
+  const korean = {recognizer: 'korean', boxes: read(['마을의 도서관', '겨울 이야기', '강가의 작은 집'], 0.96)};
+  assert.equal(pickReading([{recognizer: 'default', boxes: read(['日|舍 三川', '川|号 中三'], 0.84)}, korean]), korean);
+});
+
+await test('chapters in Japanese and Korean have their places, with or without a mark behind the number', () => {
+  assert.deepEqual(outline(parseContents([page([
+    [60, 'はじめに', '3'],
+    [60, '第1章 庭の道具', '5'], [80, '1.1 鋏', '6'], [80, '1.2 鍬', '9'],
+    [60, '水やり', '14'], [80, '2.1 朝の水', '15'], [80, '2.2 夕方の水', '18'],
+    [60, '土づくり', '24'], [80, '3.1 落ち葉', '25'], [80, '3.212月の土', '29'],
+    [60, 'おわりに', '40'],
+  ])])), ['-はじめに 3', '-第1章 庭の道具 5', '--1.1 鋏 6', '--1.2 鍬 9', '-水やり 14', '--2.1 朝の水 15', '--2.2 夕方の水 18',
+    '-土づくり 24', '--3.1 落ち葉 25', '--3.2 12月の土 29', '-おわりに 40']);
+  assert.deepEqual(outline(parseContents([page([
+    [60, '머리말', '3'], [60, '제1장 나무', '5'], [80, '1-1 뿌리', '6'], [80, '1 - 2 줄기', '9'], [60, '제2장 바다', '14'], [80, '2-1 파도', '15'], [80, '2·2 섬', '18'], [60, '찾아보기', '30'],
+  ])])), ['-머리말 3', '-제1장 나무 5', '--1-1 뿌리 6', '--1-2 줄기 9', '-제2장 바다 14', '--2-1 파도 15', '--2.2 섬 18', '-찾아보기 30']);
+  assert.deepEqual(outline(parseContents([page([
+    [60, '一はじめに', '2'], [60, '二川の名前', '4'], [80, '1 北の川', '5'], [80, '2 南の川', '9'], [60, '三橋', '13'], [60, '四一切の終わり', '20'],
+  ])])), ['-一 はじめに 2', '-二 川の名前 4', '--1 北の川 5', '--2 南の川 9', '-三 橋 13', '-四 一切の終わり 20']);
+});
+
+await test('numbers that start again belong to the headings above them', () => {
+  assert.deepEqual(outline(parseContents([page([
+    [40, '놀이'], [60, '1. 연날리기', '2'], [60, '2. 팽이', '6'], [60, '3. 그네', '9'],
+    [40, '음식'], [60, '1. 떡', '12'], [60, '2. 국수', '15'], [60, '3. 김치', '21'],
+  ])])), ['-놀이 2', '--1. 연날리기 2', '--2. 팽이 6', '--3. 그네 9', '-음식 12', '--1. 떡 12', '--2. 국수 15', '--3. 김치 21']);
+});
+
+await test('a section without a page goes on in the next line when the others have pages', () => {
+  assert.deepEqual(outline(parseContents([page([
+    [40, '1. 우리 집'], [60, '1.1 지붕', '3'], [60, '1.2 창문', '6'], [60, '1.3 마당과'], [95, '우물', '8'], [60, '1.4 대문', '11'],
+  ])])), ['-1. 우리 집 3', '--1.1 지붕 3', '--1.2 창문 6', '--1.3 마당과 우물 8', '--1.4 대문 11']);
+});
+
+await test('the contents title at the foot of a page does not end the list', () => {
+  const lines = [[60, '川', '3'], [60, '山', '8'], [60, '海辺の町', '12'], [60, '島', '19'], [300, 'もくじ']];
+  assert.equal(parseContents([page(lines)]).items.length, 4);
+});
+
+/** A vertical page: [x, y, title, page number], with the numbers printed in Chinese numerals from top to bottom. */
+function verticalPage(lines, {foot = 700, em = 20} = {}) {
+  const [width, height] = [600, 760];
+  const light = new Uint8Array(width * height).fill(255);
+  const glyphs = [];
+  const draw = (x1, y1, x2, y2) => { for (let y = y1; y < y2; y++) light.fill(0, y * width + x1, y * width + x2); };
+  for (const [x, , , number = ''] of lines) {
+    [...number].reverse().forEach((digit, i) => {
+      const top = foot - (i + 1) * em + 2;
+      const strokes = '一二三'.indexOf(digit) + 1;
+      for (let n = 0; n < strokes; n++) draw(x - 8, top + Math.round((n + 1) * 16 / (strokes + 1)) - 1, x + 8, top + Math.round((n + 1) * 16 / (strokes + 1)) + 1);
+      if (!strokes) draw(x - 8, top, x + 8, top + 16);
+      glyphs.push({x, y: top + 8, digit});
+    });
+  }
+  return {
+    boxes: lines.flatMap(([x, y, title, number]) => [
+      {text: title, score: 0.98, bbox: [x - em / 2, y, x + em / 2, y + [...title].length * em]},
+      // Read as one line, numerals come out wrong, but they are found.
+      ...(number ? [{text: '二', score: 0.6, bbox: [x - em / 2, foot - number.length * em, x + em / 2, foot]}] : []),
+    ]),
+    picture: {
+      width, height,
+      light: (left, top, w, h) => Array.from({length: w * h}, (_, i) => light[(top + Math.floor(i / w)) * width + left + i % w]),
+      readGlyphs: async (parts) => parts.map(([x1, y1, x2, y2]) => {
+        const inside = glyphs.filter(({x, y}) => x > x1 && x < x2 && y > y1 && y < y2);
+        return inside.length === 1 && y2 - y1 < em * 1.2 ? {text: inside[0].digit.repeat(3), score: 0.95} : {text: '', score: 0};
+      }),
+      readAcross: async (parts) => parts.map(() => ({text: '', score: 0})),
+    },
+  };
+}
+
+await test('vertical pages are read from right to left, with Chinese numerals at the foot', async () => {
+  const {boxes: printed, picture} = verticalPage([
+    [560, 60, '第一章北方的河流', '一'], [520, 100, '春天的水', '四'], [480, 100, '渡口與船', '一二'],
+    [440, 60, '第二章山中的路', '二五'], [400, 100, '採茶的人', '三〇'], [360, 100, '石橋', '四七'],
+    [320, 60, '第三章冬日', '一〇三'], [280, 100, '雪後的村莊', '一一八'],
+  ]);
+  assert.equal(isVertical(printed), true);
+  assert.equal(isVertical(page([[60, '第一章 北方的河流', '1'], [60, '第二章 山中的路', '25'], [60, '第三章 冬日', '103']]).boxes), false);
+  const turned = await turnVertical(printed, picture);
+  assert.deepEqual(outline(parseContents([{pageNum: 1, ...turned}])), [
+    '-第一章 北方的河流 1', '--春天的水 4', '--渡口與船 12', '-第二章 山中的路 25', '--採茶的人 30', '--石橋 47', '-第三章 冬日 103', '--雪後的村莊 118',
+  ]);
+});
+
+await test('vertical pages can have Arabic page numbers that lie across the lines', async () => {
+  const titles = [[560, 60, '海の話', '3'], [520, 60, '古い港町', '18'], [480, 60, '灯台', '42'], [440, 60, '船の名前', '77'], [400, 60, '冬の魚', '105']];
+  const {boxes: printed, picture} = verticalPage(titles.map(([x, y, title]) => [x, y, title]));
+  const numbers = titles.map(([x, , , number]) => ({text: number, score: 0.99, bbox: [x - number.length * 5, 600, x + number.length * 5, 616]}));
+  const turned = await turnVertical([...printed, ...numbers], picture);
+  assert.deepEqual(outline(parseContents([{pageNum: 1, ...turned}])), ['-海の話 3', '-古い港町 18', '-灯台 42', '-船の名前 77', '-冬の魚 105']);
 });

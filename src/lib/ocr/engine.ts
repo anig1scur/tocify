@@ -12,20 +12,21 @@ import {
   supportsWorkerFetch,
   withTimeout,
 } from './runtime';
-import type {LocalOcrEngine, OcrBackend, OcrModelSize} from './types';
+import type {LocalOcrEngine, OcrBackend, OcrModelSize, OcrRecognizer} from './types';
 
 interface OcrEngineOptions {
   size: OcrModelSize;
+  recognizer?: OcrRecognizer;
   timeoutMessage: string;
   onDownload?: (progress: OcrModelDownloadProgress) => void;
   signal?: AbortSignal;
 }
 
 /** One OCR engine for a short job. The OCR page keeps its own pool for whole books. */
-export async function createOcrEngine({size, timeoutMessage, onDownload, signal}: OcrEngineOptions): Promise<LocalOcrEngine> {
+export async function createOcrEngine({size, recognizer, timeoutMessage, onDownload, signal}: OcrEngineOptions): Promise<LocalOcrEngine> {
   const [{PaddleOCR}, models, canUseWorker] = await Promise.all([
     import('@paddleocr/paddleocr-js'),
-    resolveOcrModelAssets(size, onDownload),
+    resolveOcrModelAssets(size, onDownload, recognizer),
     shouldUseOcrWorker() ? supportsWorkerFetch() : false,
   ]);
   signal?.throwIfAborted();

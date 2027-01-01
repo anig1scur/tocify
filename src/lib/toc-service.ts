@@ -1,6 +1,6 @@
 import type * as PdfjsLibTypes from 'pdfjs-dist';
 import {get} from 'svelte/store';
-import {_} from 'svelte-i18n';
+import {_, locale} from 'svelte-i18n';
 
 import { processTocWithDiagnosticsDirect } from '$lib/llm/client';
 import {requiresUserApiKey, type ModelOverrides, type TocRecognitionResult} from '$lib/llm/core';
@@ -82,7 +82,7 @@ export async function generateToc(
     if (pages.length > MAX_LOCAL_PAGES) throw new Error(t('error.too_many_pages', { max: MAX_LOCAL_PAGES }));
     const { generateTocLocally } = await import('$lib/toc/local-toc');
     const { items, guessedPages } = await generateTocLocally({
-      pdfInstance, pages, recognitionIgnoreRegions, signal, onProgress, onDownload: onModelDownload,
+      pdfInstance, pages, recognitionIgnoreRegions, signal, onProgress, onDownload: onModelDownload, language: get(locale) ?? '',
       messages: { noModel: t('local_toc.no_model'), timeout: t('local_toc.failed') },
     });
     if (!items.length) {

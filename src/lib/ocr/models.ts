@@ -3,8 +3,9 @@ import {
   OCR_MODEL_CACHE_NAME,
   OCR_MODEL_CONFIGS,
   OCR_MODEL_CONNECT_TIMEOUT_MS,
+  OCR_RECOGNIZERS,
 } from './config';
-import type { OcrModelSize } from './types';
+import type { OcrModelSize, OcrRecognizer } from './types';
 
 export type OcrModelDownloadProgress = {
   loadedBytes: number;
@@ -174,11 +175,15 @@ function getModelBlobUrl(
 export async function resolveOcrModelAssets(
   size: OcrModelSize,
   onProgress?: (progress: OcrModelDownloadProgress) => void,
+  recognizer?: OcrRecognizer,
 ): Promise<ResolvedModelAssets> {
   void removeOldModelCaches();
 
   const config = OCR_MODEL_CONFIGS[size];
-  const files = [config.textDetectionModelFile, config.textRecognitionModelFile];
+  const recognition = recognizer
+    ? OCR_RECOGNIZERS[recognizer]
+    : { name: config.textRecognitionModelName, file: config.textRecognitionModelFile };
+  const files = [config.textDetectionModelFile, recognition.file];
   const loadedByFile = new Map<string, number>();
   const totalByFile = new Map<string, number>();
 
@@ -204,7 +209,7 @@ export async function resolveOcrModelAssets(
   return {
     textDetectionModelName: config.textDetectionModelName,
     textDetectionModelAsset: { url: detUrl },
-    textRecognitionModelName: config.textRecognitionModelName,
+    textRecognitionModelName: recognition.name,
     textRecognitionModelAsset: { url: recUrl },
   };
 }

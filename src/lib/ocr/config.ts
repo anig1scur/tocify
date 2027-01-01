@@ -1,4 +1,4 @@
-import type { OcrModelSize, OcrResolutionQuality, OcrWasmPaths } from './types';
+import type { OcrModelSize, OcrRecognizer, OcrResolutionQuality, OcrWasmPaths } from './types';
 
 export const OCR_MIN_WORKER_POOL_SIZE = 1;
 export const OCR_WORKER_POOL_SIZE_DEFAULT = 2;
@@ -58,6 +58,13 @@ export const OCR_MODEL_CONFIGS: Record<OcrModelSize, {
     textRecognitionModelName: 'PP-OCRv6_medium_rec',
     textRecognitionModelFile: 'PP-OCRv6_medium_rec_onnx_infer.tar',
   },
+};
+
+/** Recognition models that read more kinds of writing than the one of their size. They work with any detection model. */
+export const OCR_RECOGNIZERS: Record<OcrRecognizer, {name: string; file: string}> = {
+  // Japanese, and nearly three times as many Chinese characters as the tiny one.
+  japanese: {name: OCR_MODEL_CONFIGS.small.textRecognitionModelName, file: OCR_MODEL_CONFIGS.small.textRecognitionModelFile},
+  korean: {name: 'korean_PP-OCRv5_mobile_rec', file: 'korean_PP-OCRv5_mobile_rec_onnx_infer.tar'},
 };
 
 // Medium is several times heavier per page; give it more room before calling a page stuck.
