@@ -87,6 +87,9 @@
   let hasShownTocHint = false;
 
   let showGraphDrawer = false;
+  // The graph is mounted on first use: its text alone pulls in a 10 MB font.
+  let isGraphMounted = false;
+  $: if (showGraphDrawer) isGraphMounted = true;
   let isGraphEntranceVisible = true;
 
   let showOffsetModal = false;
@@ -1299,7 +1302,7 @@
 
   const jumpToTocPage = async () => {
     if (!tocPdfInstance) {
-      toastProps = {show: true, message: 'Please edit the ToC first to generate a preview.', type: 'error'};
+      toastProps = {show: true, message: $t('toast.edit_first'), type: 'error'};
       return;
     }
     if (!isPreviewMode) {
@@ -1311,7 +1314,7 @@
       pdfState.currentPage = targetPage;
       pdfState = {...pdfState};
     } else {
-      toastProps = {show: true, message: `Invalid ToC start page: ${targetPage}`, type: 'error'};
+      toastProps = {show: true, message: $t('toast.invalid_start_page', {values: {page: targetPage}}), type: 'error'};
     }
   };
 
@@ -1320,7 +1323,7 @@
   }
 
   function handleApiConfigSave() {
-    toastProps = {show: true, message: 'API Settings Saved!', type: 'success'};
+    toastProps = {show: true, message: $t('toast.settings_saved'), type: 'success'};
   }
 
   function openRecognitionIgnoreEditor(e: CustomEvent<{pageNum: number}>) {
@@ -1402,19 +1405,21 @@
     </button>
 
     <div class="flex-1 overflow-hidden relative w-full h-full bg-slate-50">
-      {#key $curFileFingerprint}
-        <TocRelation
-          items={$tocItems}
-          onJumpToPage={jumpToLogicalPage}
-          title={pdfState.filename ? `${pdfState.filename}`.replace('.pdf', '') : 'No file loaded'}
-          onHide={() => {
-            showGraphDrawer = false;
-            isGraphEntranceVisible = false;
-            const expiry = Date.now() + THIRTY_DAYS;
-            localStorage.setItem('tocify_hide_graph_entrance_until', expiry.toString());
-          }}
-        />
-      {/key}
+      {#if isGraphMounted}
+        {#key $curFileFingerprint}
+          <TocRelation
+            items={$tocItems}
+            onJumpToPage={jumpToLogicalPage}
+            title={pdfState.filename ? `${pdfState.filename}`.replace('.pdf', '') : 'No file loaded'}
+            onHide={() => {
+              showGraphDrawer = false;
+              isGraphEntranceVisible = false;
+              const expiry = Date.now() + THIRTY_DAYS;
+              localStorage.setItem('tocify_hide_graph_entrance_until', expiry.toString());
+            }}
+          />
+        {/key}
+      {/if}
     </div>
   </div>
 
