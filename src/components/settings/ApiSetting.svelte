@@ -711,7 +711,7 @@
             {#if showApiKeyNotice}
               {#key apiKeyNoticeVersion}
                 <p class="mt-2 rounded-md py-1.5 text-xs text-stone-600 animate-notice-shake">
-                  {$t('error.needs_api_key')}
+                  {$t('settings.byok_hint')}
                 </p>
               {/key}
             {/if}

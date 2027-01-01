@@ -42,7 +42,8 @@
   import {generateToc, ERROR_NEEDS_API_KEY} from '$lib/toc-service';
   import {applyCustomPrefix} from '$lib/utils/prefix';
   import {setPageLabels} from '$lib/pdf/page-labels';
-  import {createEmptyApiConfig} from '$lib/llm/core';
+  import {createEmptyApiConfig, requiresUserApiKey} from '$lib/llm/core';
+  import type {OcrModelDownloadProgress} from '$lib/ocr/models';
   import {formatPageRanges} from '$lib/llm/batching';
   import type {RecognitionIgnoreRegion} from '$lib/pdf/recognition-ignore';
   import {createZipBlob, getUniqueZipFilename, type ZipFileEntry} from '$lib/utils/zip';
@@ -130,7 +131,7 @@
   let firstTocItem: TocItem | null = null;
   let aiError: string | null = null;
   let aiWarning: string | null = null;
-  let aiProgress: {current: number; total: number} | null = null;
+  let aiProgress: {current: number; total: number; download?: OcrModelDownloadProgress} | null = null;
   let config: TocConfig;
 
   let lastPdfContentJson = '';
@@ -1038,6 +1039,10 @@
     }
   }
 
+  const MAX_GUESSED_TITLES = 10;
+  /** Without an API key, the contents pages are read in this browser. */
+  $: isReadOnDevice = requiresUserApiKey(customApiConfig.apiKey);
+
   const generateTocFromAI = async () => {
 
     if (!originalPdfInstance) {
@@ -1054,7 +1059,7 @@
     aiError = null;
     aiWarning = null;
     aiProgress = null;
-    const finish = beginStep('toc', {method: 'ai_pages'});
+    const finish = beginStep('toc', {method: isReadOnDevice ? 'local' : 'ai_pages'});
 
     try {
       const res = await generateToc({
@@ -1073,17 +1078,26 @@
         onProgress: (current, total) => {
           if (isCurrent()) aiProgress = {current, total};
         },
+        onModelDownload: (download) => {
+          if (isCurrent() && aiProgress) aiProgress = {...aiProgress, download};
+        },
       });
 
       if (!isCurrent()) return;
-      const { items, chunkFailures: failures, chunkWarnings: warnings } = res;
-      const problems = failures.length + warnings.length;
+      const { items, chunkFailures: failures, chunkWarnings: warnings, guessedPages } = res;
+      const problems = failures.length + warnings.length + (guessedPages?.length ?? 0);
       finish(!items?.length ? (failures.length ? 'error' : 'empty') : problems ? 'partial' : 'success', {items: items?.length ?? 0});
 
       if (warnings.length > 0) {
         aiWarning = warnings
           .map(w => $t('error.chunk_incomplete', {values: {pages: formatPageRanges(w.pages), count: w.itemCount}}))
           .join('\n');
+      }
+
+      if (guessedPages) {
+        const shown = guessedPages.slice(0, MAX_GUESSED_TITLES).map((title) => `· ${title.length > 60 ? `${title.slice(0, 60)}…` : title}`);
+        if (guessedPages.length > shown.length) shown.push('· …');
+        aiWarning = [$t('local_toc.done'), ...(shown.length ? [$t('local_toc.guessed'), ...shown] : [])].join('\n');
       }
 
       if (failures.length > 0) {
@@ -1116,6 +1130,7 @@
       finish(error.code === ERROR_NEEDS_API_KEY ? 'needs_key' : 'error');
       if (error.code === ERROR_NEEDS_API_KEY) {
         isTocConfigExpanded = false;
+        aiError = error.message;
         toastProps = {show: true, message: error.message, type: 'error', duration: 6000};
       } else {
         aiError = error.message;
@@ -1522,6 +1537,7 @@
     {isAiLoading}
     {tocRanges}
     {aiProgress}
+    {isReadOnDevice}
   />
 
   <OffsetModal

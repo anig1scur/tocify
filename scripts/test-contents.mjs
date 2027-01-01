@@ -1,0 +1,90 @@
+// @ts-nocheck
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import ts from 'typescript';
+
+// Lays out contents pages as text boxes and checks the outline made from them. No model and no browser needed.
+const compile = (path, replace = (source) => source) => {
+  const source = replace(fs.readFileSync(new URL(`../src/lib/toc/${path}`, import.meta.url), 'utf8'));
+  const {outputText} = ts.transpileModule(source, {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext}});
+  return `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`;
+};
+const parser = compile('parse-contents.ts');
+const {parseContents, readPageNumber} = await import(parser);
+const {isKnownScript} = await import(compile('recognize-contents.ts', (source) => source
+  .replace("'./parse-contents'", `'${parser}'`)
+  .replace(/^import \{convertLocalResult\}.*$/m, 'const convertLocalResult = null;')));
+
+const SIZE = 10;
+const widthOf = (text) => [...text].reduce((sum, character) => sum + (/\p{Script=Han}/u.test(character) ? SIZE : SIZE / 2), 0);
+const box = (text, x, y, score) => ({text, bbox: [x, y, x + widthOf(text), y + SIZE], ...(score && {score})});
+/** One line: where the title starts, the title, and what is printed in the number column. */
+const line = ([x, title, number], y, edge, score) => [box(title, x, y, score), ...(number ? [box(number, edge - widthOf(number), y, score)] : [])];
+const page = (lines, {pageNum = 1, edge = 500, top = 100, left = 0, score} = {}) =>
+  ({pageNum, width: 600, boxes: lines.flatMap(([x, ...rest], i) => line([left + x, ...rest], top + i * 16, edge, score))});
+const outline = ({items}) => items.map(({title, level, page: number}) => `${'-'.repeat(level)}${title} ${number}`);
+
+await test('numbering gives the levels', () => {
+  assert.deepEqual(outline(parseContents([page([
+    [200, 'Contents'],
+    [60, 'Preface', 'vii'],
+    [60, 'Chapter 1 Basics', '1'], [80, '1.1 Words', '3'], [100, '1.1.1 Short words', '4'], [80, '1.2 Lines', '9'],
+    [60, 'Chapter 2 Pages', '15'], [80, '2.1 Margins', '16'],
+    [60, 'Index', '40'],
+  ])])), ['-Chapter 1 Basics 1', '--1.1 Words 3', '---1.1.1 Short words 4', '--1.2 Lines 9', '-Chapter 2 Pages 15', '--2.1 Margins 16', '-Index 40']);
+});
+
+await test('indents give the levels when nothing is numbered', () => {
+  assert.deepEqual(outline(parseContents([page([
+    [60, 'The Hive', '5'], [85, 'Queens and workers', '8'], [85, 'Building the comb', '11'],
+    [60, 'The Swarm', '23'], [85, 'Leaving home', '24'], [85, 'Finding a tree', '31'],
+  ])])), ['-The Hive 5', '--Queens and workers 8', '--Building the comb 11', '-The Swarm 23', '--Leaving home 24', '--Finding a tree 31']);
+});
+
+await test('two printed columns are read one after the other, and a list below them last', () => {
+  const left = [[50, '第一章 开始', '1'], [70, '1.1 安装', '2'], [70, '1.2 运行', '5'], [70, '1.3 配置', '8'], [50, '第二章 使用', '12'], [70, '2.1 打开', '13']];
+  const right = [[310, '第三章 导出', '21'], [330, '3.1 书签', '22'], [330, '3.2 目录页', '25'], [310, '第四章 其他', '30'], [330, '4.1 快捷键', '31'], [330, '4.2 常见问题', '33']];
+  const both = page(left, {edge: 270});
+  both.boxes.push(...page(right, {edge: 540}).boxes);
+  both.boxes.push(...page([[50, '图 1 一张横跨整个页面宽度的图片以及它相当长的说明文字还要再长一点', '2']], {edge: 540, top: 240}).boxes);
+  assert.deepEqual(outline(parseContents([both])).slice(0, 12), [
+    '-第一章 开始 1', '--1.1 安装 2', '--1.2 运行 5', '--1.3 配置 8', '-第二章 使用 12', '--2.1 打开 13',
+    '-第三章 导出 21', '--3.1 书签 22', '--3.2 目录页 25', '-第四章 其他 30', '--4.1 快捷键 31', '--4.2 常见问题 33',
+  ]);
+});
+
+await test('a title over two lines becomes one entry', () => {
+  assert.deepEqual(outline(parseContents([page([
+    [60, '1. Early maps', '1'], [60, '2. What sailors knew about the coast of the islands and how they'], [75, 'wrote it down', '9'], [60, '3. Printed maps', '20'],
+  ])])), ['-1. Early maps 1', '-2. What sailors knew about the coast of the islands and how they wrote it down 9', '-3. Printed maps 20']);
+});
+
+await test('a page number that breaks the order is replaced and reported', () => {
+  const {items, guessedPages, doubtfulCells} = parseContents([page([
+    [60, '1. Clay', '3'], [60, '2. Glass', '17'], [60, '3. Iron', '8'], [60, '4. Paper', '32'], [60, '5. Silk', '45'],
+  ])]);
+  assert.deepEqual(guessedPages, ['3. Iron']);
+  assert.ok(items[2].page >= 17 && items[2].page <= 32);
+  assert.equal(doubtfulCells.length, 1);
+});
+
+await test('the heading repeated at the top of the next page is not an entry', () => {
+  const first = page([[60, '第 1 节 介绍', '2'], [80, '1.1 来历', '3'], [80, '1.2 安装', '5'], [60, '第 2 节 用法', '9']]);
+  const second = page([[60, '第 1 节 介绍', '2'], [80, '2.1 选项', '11'], [80, '2.2 命令', '14'], [60, '第 3 节 附注', '20']], {pageNum: 2});
+  assert.deepEqual(outline(parseContents([first, second])), ['-第 1 节 介绍 2', '--1.1 来历 3', '--1.2 安装 5', '-第 2 节 用法 9', '--2.1 选项 11', '--2.2 命令 14', '-第 3 节 附注 20']);
+});
+
+await test('letters that look like digits count only in the number column', () => {
+  assert.equal(readPageNumber('1O3', true), 103);
+  assert.equal(readPageNumber('l2', false), 12);
+  assert.equal(readPageNumber('IO', false), null);
+  assert.equal(readPageNumber('49-82', true), 49);
+});
+
+await test('writing the model does not know is refused instead of guessed', () => {
+  const read = (titles, score) => page(titles.map((title, i) => [60, title, String(i * 5 + 1)]), {score});
+  assert.equal(isKnownScript(read(['Early maps', 'Printed maps', 'Coast and islands'], 0.97)), true);
+  assert.equal(isKnownScript(read(['列1咎对是', '1子9|号型', '列2否0|是型'], 0.7)), false);
+  assert.equal(isKnownScript(read(['TeopéA', 'MeTOAbI', 'AHaJII3 AaHHbIX'], 0.93)), false);
+});
