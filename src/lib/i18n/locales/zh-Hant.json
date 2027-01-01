@@ -276,7 +276,8 @@
     "guessed": "標黃的頁碼是估計的（{count} 個）。",
     "failed": "沒找到目錄。請檢查頁碼範圍，或填 API Key 用 AI 識別。",
     "no_model": "模型沒能載入。請檢查網路，或填 API Key 用 AI 識別。",
-    "use_key": "填 API Key 用 AI 識別，更準。"
+    "use_key": "填 API Key 用 AI 識別，更準。",
+    "add_key_in_settings": "在設定裡填 API Key，用 AI 識別"
   },
   "seo": {
     "why_title": "為什麼選擇 Tocify?",

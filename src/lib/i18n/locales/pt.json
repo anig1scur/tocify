@@ -279,7 +279,8 @@
     "guessed": "Os números de página estimados estão em amarelo ({count}).",
     "failed": "Nenhum sumário encontrado. Confira o intervalo de páginas ou adicione uma chave de API para usar IA.",
     "no_model": "Não foi possível carregar o modelo. Confira a conexão ou adicione uma chave de API para usar IA.",
-    "use_key": "Com uma chave de API, a IA lê com mais precisão."
+    "use_key": "Com uma chave de API, a IA lê com mais precisão.",
+    "add_key_in_settings": "Adicione uma chave de API nas configurações para usar a IA"
   },
   "seo": {
     "why_title": "Por que o Tocify?",

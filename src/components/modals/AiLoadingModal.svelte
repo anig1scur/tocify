@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {createEventDispatcher} from 'svelte';
   import {fade} from 'svelte/transition';
   import {t} from 'svelte-i18n';
 
@@ -6,6 +7,8 @@
   export let tocRanges: {start: number; end: number}[];
   export let aiProgress: {current: number; total: number; download?: {loadedBytes: number; totalBytes: number}} | null = null;
   export let isReadOnDevice = false;
+
+  const dispatch = createEventDispatcher<{useKey: void}>();
 
   const toMB = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
 
@@ -55,6 +58,16 @@
             ></div>
           </div>
         </div>
+      {/if}
+
+      {#if isReadOnDevice}
+        <button
+          type="button"
+          class="text-sm font-bold text-black underline underline-offset-4 decoration-2 hover:decoration-4"
+          on:click={() => dispatch('useKey')}
+        >
+          {$t('local_toc.add_key_in_settings')}
+        </button>
       {/if}
     </div>
   </div>

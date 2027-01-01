@@ -279,7 +279,8 @@
     "guessed": "추정한 페이지 번호는 노란색입니다({count}개).",
     "failed": "목차를 찾지 못했습니다. 페이지 범위를 확인하거나 API 키를 넣어 AI로 인식하세요.",
     "no_model": "모델을 불러오지 못했습니다. 연결을 확인하거나 API 키를 넣어 AI로 인식하세요.",
-    "use_key": "API 키를 넣으면 AI로 더 정확하게 인식합니다."
+    "use_key": "API 키를 넣으면 AI로 더 정확하게 인식합니다.",
+    "add_key_in_settings": "설정에서 API 키를 넣고 AI 사용하기"
   },
   "seo": {
     "why_title": "왜 Tocify인가요?",

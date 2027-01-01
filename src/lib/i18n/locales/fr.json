@@ -279,7 +279,8 @@
     "guessed": "Les numéros de page estimés sont en jaune ({count}).",
     "failed": "Aucun sommaire trouvé. Vérifiez la plage de pages ou ajoutez une clé API pour utiliser l'IA.",
     "no_model": "Modèle non chargé. Vérifiez votre connexion ou ajoutez une clé API pour utiliser l'IA.",
-    "use_key": "Avec une clé API, l'IA lit plus précisément."
+    "use_key": "Avec une clé API, l'IA lit plus précisément.",
+    "add_key_in_settings": "Ajouter une clé API dans les réglages pour utiliser l'IA"
   },
   "seo": {
     "why_title": "Pourquoi Tocify ?",

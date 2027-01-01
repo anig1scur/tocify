@@ -23,6 +23,7 @@
   export let activeRangeIndex: number;
   export let addPhysicalTocPage: boolean;
   export let isTocConfigExpanded: boolean;
+  export let isApiConfigExpanded = false;
 
   export let config: any;
   export let customApiConfig: any;
@@ -38,6 +39,7 @@
 
   <div class="ui-card my-4 divide-y divide-[color:var(--divider)]">
     <ApiSetting
+      bind:isExpanded={isApiConfigExpanded}
       on:change={(e) => dispatch('apiConfigChange', e.detail)}
       on:save={() => dispatch('apiConfigSave')}
     />

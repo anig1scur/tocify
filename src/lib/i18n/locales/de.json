@@ -279,7 +279,8 @@
     "guessed": "Geschätzte Seitenzahlen sind gelb markiert ({count}).",
     "failed": "Kein Inhaltsverzeichnis gefunden. Prüfe den Seitenbereich oder nutze KI mit einem API-Schlüssel.",
     "no_model": "Modell nicht geladen. Prüfe deine Verbindung oder nutze KI mit einem API-Schlüssel.",
-    "use_key": "Mit einem API-Schlüssel liest KI genauer."
+    "use_key": "Mit einem API-Schlüssel liest KI genauer.",
+    "add_key_in_settings": "In den Einstellungen API-Schlüssel eingeben und KI nutzen"
   },
   "seo": {
     "why_title": "Warum Tocify?",

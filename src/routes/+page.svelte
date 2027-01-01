@@ -81,6 +81,7 @@
   let isAiLoading = false;
   let isPreviewLoading = false;
   let isTocConfigExpanded = false;
+  let isApiConfigExpanded = false;
   let addPhysicalTocPage = false;
   
   let highlightPageNum = 0;
@@ -1045,6 +1046,19 @@
   /** Without an API key, the contents pages are read in this browser. */
   $: isReadOnDevice = requiresUserApiKey(customApiConfig.apiKey);
 
+  /** Leaves the slower way for the key field. */
+  async function stopForApiKey() {
+    activeAiController?.abort();
+    activeAiController = null;
+    isAiLoading = false;
+    aiProgress = null;
+    isApiConfigExpanded = true;
+    await tick();
+    const input = document.getElementById('api_key');
+    input?.scrollIntoView({block: 'center'});
+    input?.focus({preventScroll: true});
+  }
+
   const generateTocFromAI = async () => {
 
     if (!originalPdfInstance) {
@@ -1062,6 +1076,7 @@
     aiWarning = null;
     aiProgress = null;
     const finish = beginStep('toc', {method: isReadOnDevice ? 'local' : 'ai_pages'});
+    controller.signal.addEventListener('abort', () => finish('cancelled'));
 
     try {
       const res = await generateToc({
@@ -1464,6 +1479,7 @@
       bind:activeRangeIndex
       bind:addPhysicalTocPage
       bind:isTocConfigExpanded
+      bind:isApiConfigExpanded
       on:openhelp={() => (showHelpModal = true)}
       on:apiConfigChange={handleApiConfigChange}
       on:apiConfigSave={handleApiConfigSave}
@@ -1541,6 +1557,7 @@
     {tocRanges}
     {aiProgress}
     {isReadOnDevice}
+    on:useKey={stopForApiKey}
   />
 
   <OffsetModal

@@ -279,7 +279,8 @@
     "guessed": "Los números de página estimados están en amarillo ({count}).",
     "failed": "No se encontró ningún índice. Revisa el rango de páginas o añade una clave API para usar IA.",
     "no_model": "No se pudo cargar el modelo. Revisa tu conexión o añade una clave API para usar IA.",
-    "use_key": "Con una clave API, la IA lee con más precisión."
+    "use_key": "Con una clave API, la IA lee con más precisión.",
+    "add_key_in_settings": "Añade una clave API en los ajustes para usar la IA"
   },
   "seo": {
     "why_title": "¿Por qué Tocify?",
