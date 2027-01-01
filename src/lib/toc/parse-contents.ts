@@ -1,22 +1,13 @@
 import type {AiTocItem} from '$lib/utils/toc';
 
+import {
+  heightOf, joinBoxes, LEADER_CHARS, longestClimb, median, MIN_SCORE, normalize, readPageList, readPageNumber,
+  type Box, type ContentsBox, type ContentsPage, type PageNumberCell, type RowOfBoxes,
+} from './contents-boxes';
+import {readLooseEntries, readSpacedEntries, type LooseEntry} from './loose-contents';
+
 // Turns the text boxes of printed contents pages into outline entries, without a model:
 // numbering and indentation give the level, the right-hand column gives the page.
-
-/** [left, top, right, bottom], in the same unit on every page, so that indents can be compared. */
-type Box = [number, number, number, number];
-
-export interface ContentsBox {
-  text: string;
-  bbox: Box;
-  score?: number;
-}
-
-export interface ContentsPage {
-  pageNum: number;
-  width: number;
-  boxes: ContentsBox[];
-}
 
 export interface ParsedContents {
   items: AiTocItem[];
@@ -24,13 +15,6 @@ export interface ParsedContents {
   guessedPages: string[];
   /** Places where a page number should be but none was read, or one that can't be right. */
   doubtfulCells: PageNumberCell[];
-}
-
-export interface PageNumberCell {
-  pageNum: number;
-  bbox: Box;
-  /** The number was read together with the title, so only its place at the end of the line is known. */
-  isInText?: boolean;
 }
 
 interface Row {
@@ -51,11 +35,6 @@ interface Row {
   numberEnd: number | null;
 }
 
-interface RowOfBoxes {
-  boxes: ContentsBox[];
-  hasLeader: boolean;
-}
-
 interface Entry {
   /** Index of the contents page it is printed on. */
   sheet: number;
@@ -69,6 +48,8 @@ interface Entry {
   /** The page numbers follow the titles instead of standing in a column, so `reach` has no fixed edge to measure from. */
   isRagged: boolean;
   kind: Kind;
+  /** A heading without a numbering, known from the layout. What follows belongs to it. */
+  isGroup?: boolean;
 }
 
 type Kind =
@@ -78,7 +59,6 @@ type Kind =
 
 const CN_NUMBER = '[零〇一二三四五六七八九十百\\d]+';
 const WORD_NUMBER = '(?:\\d+|[ivxlc]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)';
-const LEADER_CHARS = '.·•…‥⋯。﹒・‧∙,，:;\'"`~_=*—–\\-';
 
 const PART = new RegExp(`^(?:(?:part|book|volume)\\s+${WORD_NUMBER}\\b|第\\s*${CN_NUMBER}\\s*(?:部分|部|篇|编|編|卷|辑|輯|单元|單元)|[上中下]\\s*[篇编編卷部])`, 'i');
 const CHAPTER = new RegExp(`^(?:(?:chapter|chap\\.?|lesson|lecture|unit|module|kapitel|chapitre|cap[ií]tulo)[\\s.,:;·'’]*${WORD_NUMBER}\\b|第\\s*${CN_NUMBER}\\s*[章讲講课課回话話])`, 'i');
@@ -95,20 +75,14 @@ const NUMBER_PAREN = /^[(（]\d{1,2}[)）]/;
 /** A numbering with no title of its own yet, such as "Chapter 3" printed above its title. */
 const BARE_NUMBERING = new RegExp(`^(?:(?:part|book|volume|chapter|lesson|lecture|unit|module|section|appendix)[\\s.,:;·'’]*(?:${WORD_NUMBER}|[A-Z])?|第\\s*${CN_NUMBER}\\s*\\p{Script=Han}{1,2}|[\\d.]+)[.:：]?$`, 'iu');
 
-const CONTENTS_HEADING = /^(?:[\divxlc]{1,6}\s+)?(?:(?:table\s+of\s+)?contents|(?:brief|detailed)\s+contents|inhalt(?:sverzeichnis)?|sommaire|table\s+des\s+mati[eè]res|[íi]ndice|sum[áa]rio|目[录錄次]|차례|목차)(?:\s*[(（]?(?:continued|cont(?:'|’)?d\.?|续|續)[)）]?)?(?:\s+[\divxlc]{1,6})?$/i;
+const CONTENTS_HEADING = /^(?:[\divxlc]{1,6}\s+)?(?:(?:table\s+of\s+)?contents|(?:brief|detailed)\s+contents|inhalt(?:sverzeichnis)?(?:\s*\/\s*contents)?|sommaire|sommario|table\s+des\s+mati[eè]res|[íi]ndice|sum[áa]rio|目[录錄次]|차례|목차)(?:\s*[(（]?(?:continued|cont(?:'|’)?d\.?|续|續)[)）]?)?(?:\s+[\divxlc]{1,6})?$/i;
 const COLUMN_HEADING = /^(?:(?:chapter|section|lesson)\s+)?pag[ef]s?$|^(?:chapter|section|页码|頁碼|頁)$/i;
 const OUTER_MATTER = /^(?:preface|foreword|introduction|prologue|acknowledge?ments?|about\s+the\s+authors?|epilogue|conclusions?|afterword|bibliography|(?:further\s+)?references|notes|glossary|(?:\p{L}+\s+)?index(?:es)?\b|list\s+of\s+|(?:appendix|appendices|anhang|annexe)(?!\p{L})|附\s*[录錄録]|付録|序|前\s*言|引\s*言|导\s*[论言读]|導\s*[論言讀]|绪\s*论|緒\s*論|后\s*记|後\s*記|跋|结\s*[语论]|結\s*[語論]|致\s*谢|致\s*謝|参考文献|參考文獻|参考書目|索\s*引|译\s*后?\s*记)/iu;
 
 /** Headings that stand over entries of their own, like a chapter, without a number. */
 const UNNUMBERED_CHAPTER = /^(?:introduction|conclusions?|epilogue|prologue|appendix.*|附\s*[录錄録].*|引\s*言|导\s*[论言]|導\s*[論言]|绪\s*论|緒\s*論|结\s*[语论]|結\s*[語論])$/i;
 
-const normalize = (text: string) => text.normalize('NFKC').replace(/\s+/g, ' ').trim();
-const MIN_SCORE = 0.5;
-export const median = (values: number[]) => {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
-};
-const heightOf = ({bbox}: ContentsBox) => bbox[3] - bbox[1];
+const CLOSING_MATTER = /^(?:(?:\p{L}+\s+){0,2}(?:bibliography|index|credits|chronology|notes|glossary|contributors)\b|index\b|list\s+of\s+)/iu;
 
 const LEADER_RUN = new RegExp(`(?:[${LEADER_CHARS}]\\s*){3,}`, 'g');
 const TRAILING_LEADER = new RegExp(`[\\s${LEADER_CHARS}]+$`);
@@ -123,40 +97,42 @@ export function isLeader({text, bbox, score = 1}: ContentsBox): boolean {
   const isFlat = bbox[2] - bbox[0] > (bbox[3] - bbox[1]) * 2.5;
   return score < 0.8 && isFlat && letters.length >= 4 && !/\p{Lu}{2}/u.test(letters) && letters.replace(/[aceosxrnt\d*+=.]/gi, '').length <= letters.length * 0.25;
 }
-const LOOKS_LIKE_NUMBER = new RegExp(`^[\\s${LEADER_CHARS}(\\[]*([\\dOoIlJj!|SBZ]{1,4})[)\\]\\s${LEADER_CHARS}]*$`);
+/** Where the other columns start on a page whose numbers stand in front of or above the titles. */
+function findOtherColumns(page: ContentsPage): number[] {
+  const numbers = page.boxes.flatMap((box) => {
+    const number = readPageNumber(box.text, false) ?? Number(normalize(box.text).match(/^(\d{1,4})\s+\S*\p{L}/u)?.[1] ?? 0);
+    return number ? [{number, x: box.bbox[0], y: box.bbox[1]}] : [];
+  }).sort((a, b) => a.x - b.x);
+  const columns: (typeof numbers)[] = [];
+  for (const number of numbers) {
+    const column = columns.at(-1);
+    if (column && number.x - column[column.length - 1].x < page.width * 0.15) column.push(number);
+    else columns.push([number]);
+  }
+  if (columns.length < 2 || columns.length > 4) return [];
 
-/** "49-82", or "49 82" when the dash got lost. */
-const PAGE_RANGE = new RegExp(`^[\\s${LEADER_CHARS}]*(\\d{1,4})\\s*[-–—~\\s]\\s*(\\d{1,4})[\\s.]*$`);
-
-/** "103, 107, 108": an entry that several pages belong to. Starts at the first. */
-const PAGE_LIST = new RegExp(`^(?:(.*[^\\s,，、])\\s+)?(\\d{1,4})(?:\\s*[-–—~]\\s*\\d{1,4})?(?:\\s*[,，、]\\s*\\d{1,4}(?:\\s*[-–—~]\\s*\\d{1,4})?)+$`);
-
-/** Splits "SP 1, 2 103, 107" into its title and the first page. Pages climb, which tells them from a list in the title. */
-function readPageList(text: string): {title: string; page: number} | null {
-  const match = text.match(PAGE_LIST);
-  if (!match) return null;
-  const pages = text.slice(match[1]?.length ?? 0).match(/\d+/g)!.map(Number);
-  return pages.every((page, i) => i === 0 || page > pages[i - 1]) ? {title: match[1] ?? '', page: pages[0]} : null;
-}
-
-/** "1O3" and "l2" are what OCR makes of 103 and 12. Needs one real digit, or a place in the number column. */
-export function readPageNumber(text: string, isInColumn: boolean): number | null {
-  const list = readPageList(normalize(text));
-  if (list && !list.title) return list.page || null;
-  const range = normalize(text).match(PAGE_RANGE);
-  if (range && Number(range[1]) <= Number(range[2])) return Number(range[1]) || null;
-  const match = normalize(text).match(LOOKS_LIKE_NUMBER);
-  if (!match || (!/\d/.test(match[1]) && !isInColumn)) return null;
-  const digits = match[1]
-    .replace(/[Oo]/g, '0').replace(/[IlJj!|]/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2');
-  const page = Number(digits);
-  return page > 0 ? page : null;
+  const starts = columns.map((column) => Math.min(...column.map(({x}) => x)) - page.width * 0.01);
+  const [top, bottom] = [Math.min(...numbers.map(({y}) => y)), Math.max(...numbers.map(({y}) => y))];
+  const titles = page.boxes.filter(({text, bbox}) => /\p{L}{2}/u.test(text) && bbox[3] > top && bbox[1] < bottom);
+  const isColumn = (column: typeof numbers, i: number) => {
+    const edge = median(column.map(({x}) => x));
+    const pages = [...column].sort((a, b) => a.y - b.y).map(({number}) => number);
+    const inside = titles.filter(({bbox}) => bbox[0] >= starts[i] && bbox[2] < (starts[i + 1] ?? Infinity));
+    return column.length >= 3 && column.filter(({x}) => Math.abs(x - edge) < page.width * 0.025).length >= column.length * 0.8
+      && longestClimb(pages).size >= pages.length * 0.8 && inside.length >= column.length * 0.8;
+  };
+  return columns.every(isColumn) && !titles.some(({bbox}) => bbox[0] < starts[0] - page.width * 0.02) ? starts.slice(1) : [];
 }
 
 /** Splits a page into the columns it is printed in, in reading order. */
 function splitColumns(page: ContentsPage): {boxes: ContentsBox[]; width: number}[] {
   const whole = [{boxes: page.boxes, width: page.width}];
   const middleOf = ({bbox}: ContentsBox) => (bbox[1] + bbox[3]) / 2;
+  const starts = findOtherColumns(page);
+  if (starts.length) {
+    const edges = [-Infinity, ...starts, Infinity];
+    return edges.slice(1).map((end, i) => ({boxes: page.boxes.filter(({bbox}) => bbox[0] >= edges[i] && bbox[0] < end), width: page.width / (edges.length - 1)}));
+  }
   // Two printed columns have two columns of page numbers, far apart.
   const numbers = page.boxes
     .filter((box) => /^[^\d]*\d{1,4}$|[.·…\s]\d{1,4}$/.test(normalize(box.text)) && !/^[A-Z\d]{1,4}(?:[.．]\d+)+$/.test(normalize(box.text)))
@@ -170,6 +146,10 @@ function splitColumns(page: ContentsPage): {boxes: ContentsBox[]; width: number}
     if (isNearMiddle && gapBefore(i) > page.width * 0.2 && (split < 0 || gapBefore(i) > gapBefore(split))) split = i;
   }
   if (split < 0) return whole;
+  // Chapter numbers on the left and page numbers on the right belong to the same lines.
+  const onTheLeft = numbers.slice(0, split).sort((a, b) => a.bbox[1] - b.bbox[1]).map((box) => readPageNumber(box.text, false));
+  const steps = onTheLeft.slice(1).filter((number, i) => number !== null && onTheLeft[i] !== null && number - onTheLeft[i]! === 1);
+  if (steps.length >= split * 0.6) return whole;
 
   const inLine = (column: ContentsBox[]) => {
     const edge = median(column.map(({bbox}) => bbox[2]));
@@ -183,8 +163,8 @@ function splitColumns(page: ContentsPage): {boxes: ContentsBox[]; width: number}
   // Below the columns there can be running text, or a second list that is as wide as the page.
   const end = Math.min(Math.max(...left), Math.max(...right));
   const firstAcross = Math.min(...page.boxes.filter((box) => isAcross(box) && middleOf(box) > end).map(({bbox}) => bbox[1]));
-  const start = Math.min(...left, ...right);
-  const list = page.boxes.filter((box) => middleOf(box) > start - heightOf(box) && box.bbox[1] < firstAcross);
+  const top = Math.min(...left, ...right);
+  const list = page.boxes.filter((box) => middleOf(box) > top - heightOf(box) && box.bbox[1] < firstAcross);
   const titlesOnTheRight = list.filter(({text, bbox}) => bbox[0] >= gutter - page.width * 0.01 && /\p{L}{2}/u.test(text));
   if (left.length < 4 || list.filter(isAcross).length > list.length * 0.08 || titlesOnTheRight.length < 4) return whole;
 
@@ -245,17 +225,6 @@ function groupIntoRows(boxes: ContentsBox[], leaders: ContentsBox[]): RowOfBoxes
     boxes: inRow.sort((a, b) => a.bbox[0] - b.bbox[0]),
     hasLeader: placedLeaders.some((leader) => Math.abs(leader.y - y) < height * 0.5 && leader.box.bbox[0] > inRow[0].bbox[0]),
   }));
-}
-
-function joinBoxes(boxes: ContentsBox[]): string {
-  let text = '';
-  let end = -Infinity;
-  for (const box of boxes) {
-    const needsSpace = box.bbox[0] - end > heightOf(box) * 0.18 && text !== '' && !/\s$/.test(text) && !/^\s/.test(box.text);
-    text += (needsSpace ? ' ' : '') + box.text;
-    end = box.bbox[2];
-  }
-  return text;
 }
 
 function readRow({boxes, hasLeader: hasLeaderBox}: RowOfBoxes, numberEdge: number | null, numberWidth: number, width: number, pageNum: number): Row {
@@ -341,23 +310,6 @@ function findNumberEdge(rows: RowOfBoxes[], width: number): number | null {
   return most >= Math.max(2, ends.length * 0.5) && beyond <= ends.length * 0.15 ? edge : null;
 }
 
-/** Some books print the page first: "12  Title". Those numbers climb faster than a numbering would. */
-function readLeadingPages(rows: RowOfBoxes[]): Row[] | null {
-  const read = rows.map(({boxes}) => {
-    const first = boxes.length > 1 ? readPageNumber(boxes[0].text, false) : null;
-    const rest = boxes.slice(1);
-    return first === null || !rest.length ? null : {
-      text: joinBoxes(rest), page: first, isFrontMatter: false, hasLeader: false, cell: null, numberEnd: null,
-      x1: rest[0].bbox[0], x2: rest[rest.length - 1].bbox[2], y1: boxes[0].bbox[1], y2: boxes[0].bbox[3],
-    } satisfies Row;
-  });
-  const pages = read.flatMap((row) => row ? [row.page] : []);
-  if (pages.length < 4 || pages.length < rows.length * 0.5) return null;
-  const climbs = pages.every((page, i) => i === 0 || page >= pages[i - 1]);
-  const span = pages[pages.length - 1] - pages[0];
-  return climbs && span >= pages.length * 2 ? read.filter((row) => row !== null) : null;
-}
-
 function classify(title: string): Kind {
   const text = normalize(title);
   if (PART.test(text)) return 'part';
@@ -375,15 +327,19 @@ function classify(title: string): Kind {
 }
 
 function cleanTitle(text: string): string {
+  const isQuoted = /^\s*["'“‘].*\p{L}.*["'”’]/u.test(text);
+  const endsQuoted = /["'“‘].*\p{L}.*["'”’]\s*$/u.test(text);
   let title = text
     .replace(LEADER_RUN, ' ')
     .replace(/\s+/g, ' ')
-    .replace(/^[\s•·■●◆▪□*:,.'"`~|_-]+(?=\S)/, '')
-    .replace(TRAILING_LEADER, '')
+    .replace(isQuoted ? /^\s+/ : /^[\s•·■●◆▪□*:,.'"`~|_-]+(?=\S)/, '')
+    .replace(endsQuoted ? /\s+$/ : TRAILING_LEADER, '')
     .replace(/\s*[【《「『([{（]$/, '')
     .trim();
   title = title.replace(/^[§S$&]\s?(?=\d{1,3}\s?[A-Za-z]?\s?\.)/, '§ ');
-  title = title.replace(/^(\d{1,3}\.)(?=\p{Lu}\p{Ll})/u, '$1 ');
+  title = title.replace(/^(\d{1,3}\.?)(?=\p{Lu}\p{Ll})/u, '$1 ');
+  // Old style figures: "I9I5-I933".
+  title = title.replace(/(?<![\p{L}\d])[I1][\dI]{3}(?![\p{L}\d])/gu, (year) => /\d/.test(year) ? year.replace(/I/g, '1') : year);
   // "1,2,3,4" is a list, 1,000 is a number.
   title = title.replace(/(?<!\d)\d{1,2}(?:\s*,\s*\d{1,2}){1,}(?!\d)/g, (list) => list.split(/\s*,\s*/).join(', '));
   // "PART IIEXPERIMENTAL" has lost its dash.
@@ -394,6 +350,12 @@ function cleanTitle(text: string): string {
   return numbering ? `${numbering[0]} ${title.slice(numbering[0].length)}` : title;
 }
 
+/** "conrenrs", "ontents": display type is hard to read. */
+function isMisreadHeading(text: string): boolean {
+  const word = text.toLowerCase();
+  return 'contents'.endsWith(word) ? word.length > 5 : word.length === 8 && [...'contents'].filter((letter, i) => letter !== word[i]).length <= 2;
+}
+
 /** Drops what isn't part of the list: library stamps above the heading, "Page" above the numbers, marks in the margin. */
 function dropSurroundings(page: ContentsPage): ContentsPage {
   const heading = page.boxes.find((box) => CONTENTS_HEADING.test(normalize(box.text)));
@@ -401,7 +363,9 @@ function dropSurroundings(page: ContentsPage): ContentsPage {
     const text = normalize(box.text).replace(TRAILING_LEADER, '');
     const isSideways = text.length > 2 && heightOf(box) > (box.bbox[2] - box.bbox[0]) * 1.5;
     const isAbove = heading !== undefined && box.bbox[3] < (heading.bbox[1] + heading.bbox[3]) / 2;
-    return !isSideways && !isAbove && !COLUMN_HEADING.test(text);
+    // "TABLE", "OF" and "CONTENTS" set wide apart.
+    const isOfHeading = heading !== undefined && /^(?:table(?:\s+of)?|of)$/i.test(text) && box.bbox[1] < heading.bbox[3] && box.bbox[3] > heading.bbox[1];
+    return !isSideways && !isAbove && !COLUMN_HEADING.test(text) && box !== heading && !isOfHeading && !isMisreadHeading(text);
   });
   return {...page, boxes};
 }
@@ -437,12 +401,17 @@ function dropTextBelow(rows: Row[], edge: number | null, lineHeight: number): Ro
 function readEntries(original: ContentsPage, sheet: number, usualLineHeight: number): Entry[] {
   const page = dropSurroundings(original);
   return splitColumns(page).flatMap(({boxes, width: columnWidth}) => {
-    const words = dropMarginNotes(boxes.filter((box) => !isLeader(box) && (box.score ?? 1) >= MIN_SCORE));
+    const printed = boxes.filter((box) => !isLeader(box) && (box.score ?? 1) >= MIN_SCORE);
+    const words = dropMarginNotes(printed);
     const grouped = groupIntoRows(words, boxes.filter(isLeader));
     if (!grouped.length) return [];
     const ownLineHeight = median(words.map(heightOf)) || 1;
     // Capitals and small letters measure differently, so only a clearly different page needs its own.
     const lineHeight = Math.abs(ownLineHeight / usualLineHeight - 1) < 0.35 ? usualLineHeight : ownLineHeight;
+    const listed = groupIntoRows(printed, []).filter((row) => !CONTENTS_HEADING.test(normalize(joinBoxes(row.boxes))));
+    const loose = readLooseEntries(listed, lineHeight, page.pageNum, isOuterMatter);
+    if (loose) return fromLoose(loose, sheet, lineHeight);
+
     const numberEdge = findNumberEdge(grouped, columnWidth);
     if (numberEdge !== null) {
       // Nothing is printed to the right of the page numbers.
@@ -462,10 +431,38 @@ function readEntries(original: ContentsPage, sheet: number, usualLineHeight: num
     const rows = dropTextBelow(
       grouped.filter((row) => row.boxes.length).map((row) => readRow(row, numberEdge, numberWidth, columnWidth, page.pageNum)),
       numberEdge, lineHeight);
-    const leading = rows.filter((row) => row.page !== null).length < rows.length * 0.3 ? readLeadingPages(grouped) : null;
-    return joinRows(leading ?? rows, numberEdge ?? Math.max(...rows.map((row) => row.x2)), lineHeight)
-      .map((entry) => ({...entry, sheet, isRagged: numberEdge === null}));
+    const spaced = readSpacedEntries(
+      rows.filter(({text}) => !CONTENTS_HEADING.test(normalize(text))).map((row) => ({...row, y: (row.y1 + row.y2) / 2})),
+      lineHeight, (text) => classify(text) !== 'plain', isOuterMatter);
+    if (spaced) return fromLoose(spaced, sheet, lineHeight);
+    const isFlushRight = areFlushRight(grouped.filter(({boxes: inRow}) => inRow.length > 1).map(({boxes: inRow}) => inRow.slice(0, -1)), lineHeight);
+    return joinRows(rows, numberEdge ?? Math.max(...rows.map((row) => row.x2)), lineHeight)
+      .map((entry) => ({...entry, sheet, isRagged: numberEdge === null, ...(isFlushRight && {reach: 0})}));
   });
+}
+
+const isOuterMatter = (title: string) => OUTER_MATTER.test(normalize(title));
+
+const joinLines = (lines: string[]) => cleanTitle(lines.reduce((title, line) => {
+  const next = line.trim();
+  if (!/\p{L}-$/u.test(title)) return `${title} ${next}`;
+  return /^\p{Ll}/u.test(next) && !/^(?:and|or|und|oder|et|y)\b/.test(next) ? title.slice(0, -1) + next : title + (/^\p{Lu}/u.test(next) ? '' : ' ') + next;
+}, '').trim());
+
+function fromLoose(loose: LooseEntry[], sheet: number, lineHeight: number): Entry[] {
+  const right = Math.max(...loose.map(({x1}) => x1 ?? 0));
+  return loose.flatMap(({lines, page, cell, x1, isGroup}): Entry[] => {
+    const title = joinLines(lines);
+    if (!/[\p{L}\d]/u.test(title)) return [];
+    const reach = x1 === null ? 0 : (right - x1) / lineHeight;
+    return [{title, page, cell, sheet, reach, isRagged: true, kind: classify(title), hasLeader: page === null && !isGroup, ...(isGroup && {isGroup})}];
+  });
+}
+
+/** Titles that end at the same place and start anywhere: where they start says nothing about their level. */
+function areFlushRight(titles: ContentsBox[][], lineHeight: number): boolean {
+  const aligned = (edges: number[]) => edges.filter((x) => Math.abs(x - median(edges)) < lineHeight * 0.5).length / edges.length;
+  return titles.length >= 3 && aligned(titles.map((boxes) => boxes[boxes.length - 1].bbox[2])) > 0.8 && aligned(titles.map((boxes) => boxes[0].bbox[0])) < 0.5;
 }
 
 /** "22. Things to Do" is not a heading over the next line, however much room there is on both sides. */
@@ -486,7 +483,7 @@ function joinRows(rows: Row[], edge: number, lineHeight: number): Omit<Entry, 's
   };
 
   const add = (lines: Row[]) => {
-    const title = cleanTitle(lines.map((line) => line.text.trim()).join(' ').replace(/(\p{L})- (?=\p{Ll})/gu, '$1'));
+    const title = joinLines(lines.map(({text}) => text));
     if (!/[\p{L}\d]/u.test(title) || CONTENTS_HEADING.test(normalize(title)) || COLUMN_HEADING.test(normalize(title))) return;
     const {page, cell, hasLeader} = lines[lines.length - 1];
     entries.push({title, page, cell, hasLeader, kind: classify(title), reach: (edgeNear(lines[0]) - lines[0].x1) / lineHeight});
@@ -650,6 +647,19 @@ function alignSheets(unaligned: Entry[]): Entry[] {
 
 function assignLevels(unaligned: Entry[]): number[] {
   if (!unaligned.length) return [];
+  if (unaligned.some(({isGroup}) => isGroup)) {
+    const inner = assignLevels(unaligned.filter(({isGroup}) => !isGroup));
+    const lastGroup = unaligned.findLastIndex(({isGroup}) => isGroup);
+    const lastInside = unaligned.findLastIndex(({title}) => !CLOSING_MATTER.test(title));
+    // The index at the end doesn't belong to the last part, unless that part has nothing else in it.
+    const end = lastInside > lastGroup + 1 ? lastInside : unaligned.length;
+    let depth = 0;
+    return unaligned.map(({isGroup}, i) => {
+      if (isGroup) depth = 1;
+      const level = isGroup ? 1 : depth + inner.shift()!;
+      return i > end ? 1 : level;
+    });
+  }
   const original = alignSheets(unaligned);
   // A numbering style seen once among many entries is a title that happens to start like one.
   const count = (kind: Kind) => original.filter((entry) => entry.kind === kind).length;
@@ -789,25 +799,6 @@ function repairRomanNumbering(entries: Entry[]): Entry[] {
   });
 }
 
-/** Positions of the longest run of page numbers that never goes back. */
-function longestClimb(pages: number[]): Set<number> {
-  const lengths = pages.map(() => 1);
-  const before = pages.map(() => -1);
-  let best = 0;
-  for (let i = 0; i < pages.length; i++) {
-    for (let j = 0; j < i; j++) {
-      if (pages[j] <= pages[i] && lengths[j] + 1 > lengths[i]) {
-        lengths[i] = lengths[j] + 1;
-        before[i] = j;
-      }
-    }
-    if (lengths[i] > lengths[best]) best = i;
-  }
-  const kept = new Set<number>();
-  for (let i = pages.length ? best : -1; i >= 0; i = before[i]) kept.add(i);
-  return kept;
-}
-
 /** The top of a page can repeat the title of a chapter, with the number of the contents page itself. */
 function dropRunningHeads(entries: Entry[]): Entry[] {
   return entries.filter((entry, i) => {
@@ -863,7 +854,7 @@ export function parseContents(original: ContentsPage[]): ParsedContents {
       if (!fitting.length && longer.length === 1) fitting.push(longer[0]);
       page = (entry.page === null ? entries[next]?.page : fitting[0]) ?? entries[earlier]?.page ?? entries[next]?.page ?? null;
       if (page === null) return [];
-      if (entry.page !== null || entry.hasLeader || !['part', 'chapter', 'section'].includes(entry.kind)) {
+      if (entry.page !== null || entry.hasLeader || !(entry.isGroup || ['part', 'chapter', 'section'].includes(entry.kind))) {
         guessedPages.push(entry.title);
         isPageGuessed = true;
       }

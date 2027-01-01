@@ -9,7 +9,8 @@ import type {LocalOcrEngine} from '$lib/ocr/types';
 import type {RecognitionIgnoreRegion} from '$lib/pdf/recognition-ignore';
 import type {AiTocItem} from '$lib/utils/toc';
 
-import {parseContents, type ContentsPage} from './parse-contents';
+import type {ContentsPage} from './contents-boxes';
+import {parseContents} from './parse-contents';
 import {CONTENTS_IMAGE_SIZE, isKnownScript, recognizeContentsPage} from './recognize-contents';
 import {isTextHidden, readTextLayer} from './text-layer';
 

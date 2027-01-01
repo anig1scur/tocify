@@ -1,7 +1,8 @@
 import {convertLocalResult} from '$lib/ocr/image-processing';
 import type {LocalOcrEngine} from '$lib/ocr/types';
 
-import {isLeader, median, parseContents, readPageNumber, type ContentsBox, type ContentsPage, type PageNumberCell} from './parse-contents';
+import {median, readPageNumber, type ContentsBox, type ContentsPage, type PageNumberCell} from './contents-boxes';
+import {isLeader, parseContents} from './parse-contents';
 
 /** Longest side of the picture a contents page is read from, in pixels. */
 export const CONTENTS_IMAGE_SIZE = 1600;

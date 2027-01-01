@@ -1,7 +1,7 @@
 import {OPS, type PDFPageProxy} from 'pdfjs-dist';
 import type {TextItem} from 'pdfjs-dist/types/src/display/api';
 
-import type {ContentsBox, ContentsPage} from './parse-contents';
+import type {ContentsBox, ContentsPage} from './contents-boxes';
 
 /** Characters that fonts without a proper mapping leave behind. */
 const UNREADABLE = /[\u0000-\u0008\u000e-\u001f\ufffd\ue000-\uf8ff]/g;

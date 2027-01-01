@@ -10,9 +10,13 @@ const compile = (path, replace = (source) => source) => {
   const {outputText} = ts.transpileModule(source, {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext}});
   return `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`;
 };
-const parser = compile('parse-contents.ts');
-const {parseContents, readPageNumber} = await import(parser);
-const {isKnownScript} = await import(compile('recognize-contents.ts', (source) => source
+const boxes = compile('contents-boxes.ts');
+const withBoxes = (source) => source.replace("'./contents-boxes'", `'${boxes}'`);
+const loose = compile('loose-contents.ts', withBoxes);
+const parser = compile('parse-contents.ts', (source) => withBoxes(source).replace("'./loose-contents'", `'${loose}'`));
+const {parseContents} = await import(parser);
+const {readPageNumber} = await import(boxes);
+const {isKnownScript} = await import(compile('recognize-contents.ts', (source) => withBoxes(source)
   .replace("'./parse-contents'", `'${parser}'`)
   .replace(/^import \{convertLocalResult\}.*$/m, 'const convertLocalResult = null;')));
 
@@ -122,4 +126,56 @@ await test('text that another OCR program left behind a scan is not taken for pr
   assert.equal(await isTextHidden(pageOf(...scan, text)), false, 'printed over a background');
   assert.equal(await isTextHidden(pageOf(text, ...logo)), false, 'next to a logo');
   assert.equal(await isTextHidden(pageOf(['save'], ['setTextRenderingMode', 3], ['restore'], text)), false, 'visible again');
+});
+
+/** Lines at free heights: [x, y, text]. */
+const sheet = (lines, width = 600) => ({pageNum: 1, width, boxes: lines.map(([x, y, text]) => box(text, x, y))});
+
+await test('page numbers can stand in front of titles that are followed by their authors', () => {
+  const lines = [
+    [100, 40, 'Contents'],
+    [60, 100, '7'], [100, 100, 'Preface'],
+    [60, 130, '13'], [100, 130, 'Rivers, Roads, and Maps'], [100, 143, 'Nora A. Field'],
+    [60, 175, '39'], [100, 175, 'The Last Ferry:'], [100, 188, 'A Journey Home'], [100, 201, 'ROBERT HALE'],
+    [60, 235, '55'], [100, 235, 'Lanterns of the North'], [100, 248, 'Essay by Lydia Crane'],
+    [130, 290, 'TOWNS AND HARBOURS'],
+    [60, 303, '81'], [100, 303, 'Where the Boats Went'], [100, 316, 'Brigitte Moor and Jan de Vries'],
+    [60, 350, '122'], [100, 350, 'Salt and Timber'],
+    [60, 380, '205'], [100, 380, 'Index'],
+  ];
+  assert.deepEqual(outline(parseContents([sheet(lines)])), [
+    '-Preface 7', '-Rivers, Roads, and Maps 13', '-The Last Ferry: A Journey Home 39', '-Lanterns of the North 55',
+    '-TOWNS AND HARBOURS 81', '--Where the Boats Went 81', '--Salt and Timber 122', '-Index 205',
+  ]);
+});
+
+await test('page numbers can stand above the titles, in two columns', () => {
+  const column = (x, entries) => entries.flatMap(([y, number, ...titles]) => [[x, y, number], ...titles.map((title, i) => [x, y + 13 * (i + 1), title])]);
+  const lines = [
+    ...column(40, [[100, '9', 'Early Kilns', 'ANNA BERG'], [150, '24', 'Glazes and the', 'Colour of Ash', 'PETER LUND'], [213, '61', 'Village Potters', 'ANNA BERG'], [263, '80', 'Three Wheels', 'RUTH OSTER']]),
+    ...column(340, [[100, '97', 'Clay from the River', 'PETER LUND'], [150, '118', 'A Broken Jar', 'RUTH OSTER'], [200, '140', 'Market Days', 'ANNA BERG'], [250, '171', 'Bibliography']]),
+  ];
+  assert.deepEqual(outline(parseContents([sheet(lines)])), [
+    '-Early Kilns 9', '-Glazes and the Colour of Ash 24', '-Village Potters 61', '-Three Wheels 80',
+    '-Clay from the River 97', '-A Broken Jar 118', '-Market Days 140', '-Bibliography 171',
+  ]);
+});
+
+await test('page numbers can stand under centred titles', () => {
+  const entries = [['Foreword', '8'], ['Painters of the Long Winter', '11'], ['Two Brothers', '23'], ['Snow and the Art of Waiting', '47'], ['List of Works', '90']];
+  const lines = entries.flatMap(([title, number], i) => [[300 - widthOf(title) / 2, 100 + i * 50, title], [300 - widthOf(number) / 2, 113 + i * 50, number]]);
+  assert.deepEqual(outline(parseContents([sheet(lines)])), entries.map(([title, number]) => `-${title} ${number}`));
+});
+
+await test('white space tells which lines belong to one title', () => {
+  const lines = [
+    [100, 100, 'Small Machines:'], [500, 100, '14'], [100, 113, 'Clocks, Locks, and Toys'], [100, 126, 'Clara Bell'],
+    [100, 160, 'The Quiet Workshop'], [500, 160, '24'], [100, 173, 'Jonas Reed'],
+    [100, 207, 'Springs and Levers:'], [500, 207, '32'], [100, 220, 'A Beginning'], [100, 233, 'Clara Bell'],
+    [100, 267, 'Chronology'], [500, 267, '90'], [100, 280, 'Jonas Reed'],
+    [100, 314, 'Index'], [500, 314, '98'],
+  ];
+  assert.deepEqual(outline(parseContents([sheet(lines)])), [
+    '-Small Machines: Clocks, Locks, and Toys 14', '-The Quiet Workshop 24', '-Springs and Levers: A Beginning 32', '-Chronology 90', '-Index 98',
+  ]);
 });
