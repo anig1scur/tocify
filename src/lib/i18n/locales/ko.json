@@ -41,7 +41,7 @@
     "get_api_key": "키 받기",
     "api_key_hint": "이 브라우저에만 저장됩니다",
     "api_key_placeholder": "제공자 API 키 입력 (선택)",
-    "byok_hint": "키가 없어도 목차는 이 기기에서 만들 수 있습니다. 본인의 키를 넣으면 AI가 더 복잡한 레이아웃을 읽습니다. 텍스트 정리와 지식 그래프에는 키가 필요합니다. 사용료는 제공자가 청구합니다.",
+    "byok_hint": "키 없이도 목차를 만들 수 있습니다. 키를 넣으면 AI가 더 정확하게 읽습니다. 텍스트 정리와 지식 그래프에는 키가 필요합니다. 사용료는 제공자가 청구합니다.",
     "api_info_label": "API 사용 안내",
     "qwen_region_hint": "내장 Qwen 제공자는 베이징 리전 엔드포인트를 사용합니다. 같은 리전에서 해당 모델을 쓸 수 있는 키를 입력하세요. 다른 리전이라면 'OpenAI 호환'을 고르고 맞는 기본 URL을 입력하세요.",
     "model_free": "무료 모델",
@@ -273,12 +273,13 @@
     "partial_failure_title": "일부 페이지 범위에서 실패했습니다"
   },
   "local_toc": {
-    "reading": "이 기기에서 읽는 중입니다. 업로드하지 않습니다.",
-    "download": "인식 모델 다운로드 중: {loaded} / {total} MB. 처음 한 번만 필요합니다.",
-    "done": "이 기기에서 만들었습니다. 내보내기 전에 제목과 페이지 번호를 확인하세요.",
-    "guessed": "다음 페이지 번호는 읽지 못해 추정한 값입니다:",
-    "failed": "이 기기에서는 이 페이지들의 목차를 읽지 못했습니다. 페이지 범위를 확인하거나 API 설정에 본인의 API 키를 입력해 AI를 사용하세요.",
-    "no_model": "인식 모델을 불러오지 못했습니다. 연결을 확인하고 다시 시도하거나 API 설정에 본인의 API 키를 입력해 AI를 사용하세요."
+    "reading": "이 기기에서 읽는 중",
+    "download": "처음 한 번만 모델을 내려받습니다: {loaded} / {total} MB",
+    "done": "완성했습니다. 내보내기 전에 확인하세요.",
+    "guessed": "추정한 페이지 번호:",
+    "failed": "목차를 찾지 못했습니다. 페이지 범위를 확인하거나 API 키를 넣어 AI로 인식하세요.",
+    "no_model": "모델을 불러오지 못했습니다. 연결을 확인하거나 API 키를 넣어 AI로 인식하세요.",
+    "use_key": "API 키를 넣으면 AI로 더 정확하게 인식합니다."
   },
   "seo": {
     "why_title": "왜 Tocify인가요?",
@@ -289,7 +290,7 @@
     "feature_2_title": "드래그로 편집",
     "feature_2_desc": "장 순서와 단계를 드래그로 쉽게 바꿉니다.",
     "feature_3_title": "개인 정보 우선",
-    "feature_3_desc": "열기, 편집, OCR, 저장이 모두 브라우저 안에서 이루어지며, 저희는 파일을 받지 않습니다.",
+    "feature_3_desc": "열기, 편집, OCR, 저장이 모두 브라우저 안에서 이루어집니다.",
     "how_title": "PDF에 목차 만드는 법",
     "how_step_1": "PDF를 업로드합니다.",
     "how_step_2": "목차가 있는 페이지 범위를 고릅니다.",
@@ -299,7 +300,7 @@
     "faq_1_q": "Tocify는 무료인가요?",
     "faq_1_a": "PDF 편집, 책갈피, 브라우저 OCR, 기기에서 만드는 목차는 무료이며 API 키가 필요 없습니다. AI로 복잡한 목차를 인식하거나 텍스트 정리, 지식 그래프를 쓰려면 본인의 API 키가 필요하며 사용료는 제공자가 청구합니다.",
     "faq_2_q": "데이터는 안전한가요?",
-    "faq_2_a": "열기, 편집, OCR, 저장이 모두 브라우저 안에서 이루어지므로 PDF가 저희에게 업로드되지 않습니다. AI 기능은 예외입니다. 선택한 페이지나 텍스트가 직접 설정한 AI 제공업체로 바로 전송됩니다. 내보내기 같은 단계는 익명으로 집계하지만 파일 이름과 내용은 기록하지 않습니다.",
+    "faq_2_a": "열기, 편집, OCR, 저장은 브라우저 안에서 이루어집니다. AI 기능을 쓰면 선택한 페이지나 텍스트가 직접 설정한 AI 제공업체로 전송됩니다. 내보내기 같은 단계는 익명으로 집계하지만 파일 이름과 내용은 기록하지 않습니다.",
     "faq_3_q": "어떤 모델을 지원하나요?",
     "faq_3_a": "기기에서 목차를 만들 때는 키가 필요 없습니다. AI 인식에는 <b>본인의 API 키</b>가 필요하며 여러 모델을 지원합니다.<br><br>현재 지원:<br>• <b>Gemini</b>: <a href='https://aistudio.google.com/app/apikey' target='_blank' class='text-blue-600 hover:underline'>키 받기</a><br>• <b>Qwen</b>: <a href='https://bailian.console.aliyun.com/?tab=model#/api-key' target='_blank' class='text-blue-600 hover:underline'>키 받기</a><br>• <b>Doubao</b>: <a href='https://www.volcengine.com/docs/82379/1541594?lang=zh' target='_blank' class='text-blue-600 hover:underline'>키 받기</a><br>• <b>Zhipu</b>: <a href='https://open.bigmodel.cn/apikey/platform' target='_blank' class='text-blue-600 hover:underline'>키 받기</a><br>• <b>DeepSeek</b>: <a href='https://platform.deepseek.com/api_keys' target='_blank' class='text-blue-600 hover:underline'>키 받기</a><br>• <b>OpenAI 호환 사용자 지정 엔드포인트</b>: API 설정에서 기본 URL, 모델, 키 입력",
     "faq_4_q": "컴퓨터에서 쓰는 앱이 있나요?",

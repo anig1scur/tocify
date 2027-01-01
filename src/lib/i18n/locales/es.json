@@ -41,7 +41,7 @@
     "get_api_key": "Obtener clave",
     "api_key_hint": "Solo se guarda en este navegador",
     "api_key_placeholder": "Introduce la clave API de tu proveedor (opcional)",
-    "byok_hint": "Sin clave, el índice se crea en tu dispositivo. Con tu propia clave, un modelo de IA lee diseños más difíciles. El formateo de texto y los grafos de conocimiento siempre necesitan una clave. Tu proveedor cobra el uso de la API.",
+    "byok_hint": "Funciona sin clave. Con una, la IA lee las páginas y es más precisa. El formateo de texto y los grafos de conocimiento necesitan una clave. Tu proveedor cobra el uso.",
     "api_info_label": "Sobre el uso de la API",
     "qwen_region_hint": "El proveedor Qwen integrado usa el endpoint de Pekín. Usa una clave de esa misma región con acceso a tu modelo. Para otras regiones, elige «Compatible con OpenAI» e introduce la URL base correspondiente.",
     "model_free": "Modelo gratuito",
@@ -273,12 +273,13 @@
     "partial_failure_title": "Algunos rangos de páginas fallaron"
   },
   "local_toc": {
-    "reading": "Leyendo en tu dispositivo. No se sube nada.",
-    "download": "Descargando el modelo de reconocimiento: {loaded} de {total} MB. Solo hace falta la primera vez.",
-    "done": "Creado en tu dispositivo. Revisa los títulos y los números de página antes de exportar.",
-    "guessed": "Estos números de página no se pudieron leer y son estimados:",
-    "failed": "No se pudo leer ningún índice de estas páginas en tu dispositivo. Revisa el rango de páginas o añade tu propia clave API en Ajustes de API para usar IA.",
-    "no_model": "No se pudo cargar el modelo de reconocimiento. Revisa tu conexión e inténtalo de nuevo, o añade tu propia clave API en Ajustes de API para usar IA."
+    "reading": "Leyendo en tu dispositivo",
+    "download": "Descargando el modelo, solo esta vez: {loaded} / {total} MB",
+    "done": "Listo. Revísalo antes de exportar.",
+    "guessed": "Números de página estimados:",
+    "failed": "No se encontró ningún índice. Revisa el rango de páginas o añade una clave API para usar IA.",
+    "no_model": "No se pudo cargar el modelo. Revisa tu conexión o añade una clave API para usar IA.",
+    "use_key": "Con una clave API, la IA lee con más precisión."
   },
   "seo": {
     "why_title": "¿Por qué Tocify?",
@@ -289,7 +290,7 @@
     "feature_2_title": "Edición arrastrando",
     "feature_2_desc": "Ordena capítulos y niveles fácilmente arrastrándolos.",
     "feature_3_title": "Privacidad ante todo",
-    "feature_3_desc": "Abrir, editar, hacer OCR y guardar ocurre en tu navegador. Nunca recibimos tus archivos.",
+    "feature_3_desc": "Abrir, editar, hacer OCR y guardar ocurre en tu navegador.",
     "how_title": "Cómo crear el índice de un PDF",
     "how_step_1": "Sube tu PDF.",
     "how_step_2": "Elige las páginas donde está el índice.",
@@ -299,7 +300,7 @@
     "faq_1_q": "¿Tocify es gratis?",
     "faq_1_a": "La edición de PDF, los marcadores, el OCR en el navegador y los índices creados en tu dispositivo son gratis y no necesitan clave API. Reconocer diseños difíciles con IA, formatear texto y los grafos de conocimiento usan tu propia clave API; tu proveedor cobra el uso.",
     "faq_2_q": "¿Mis datos están seguros?",
-    "faq_2_a": "Abrir, editar, hacer OCR y guardar ocurre en tu navegador, así que tu PDF nunca se sube a nuestros servidores. La excepción son las funciones de IA: las páginas o el texto que elijas van directamente al proveedor de IA que configuraste. Contamos pasos anónimos, como una exportación, pero nunca nombres de archivo ni contenido.",
+    "faq_2_a": "Abrir, editar, hacer OCR y guardar ocurre en tu navegador. Con las funciones de IA, las páginas o el texto que elijas van al proveedor de IA que configuraste. Contamos pasos anónimos, como una exportación, pero nunca nombres de archivo ni contenido.",
     "faq_3_q": "¿Qué modelos admite Tocify?",
     "faq_3_a": "Un índice creado en tu dispositivo no necesita clave. Para el reconocimiento con IA necesitas <b>tu propia clave API</b>; se admiten varios modelos.<br><br>Ahora mismo:<br>• <b>Gemini</b>: <a href='https://aistudio.google.com/app/apikey' target='_blank' class='text-blue-600 hover:underline'>Obtener clave</a><br>• <b>Qwen</b>: <a href='https://bailian.console.aliyun.com/?tab=model#/api-key' target='_blank' class='text-blue-600 hover:underline'>Obtener clave</a><br>• <b>Doubao</b>: <a href='https://www.volcengine.com/docs/82379/1541594?lang=zh' target='_blank' class='text-blue-600 hover:underline'>Obtener clave</a><br>• <b>Zhipu</b>: <a href='https://open.bigmodel.cn/apikey/platform' target='_blank' class='text-blue-600 hover:underline'>Obtener clave</a><br>• <b>DeepSeek</b>: <a href='https://platform.deepseek.com/api_keys' target='_blank' class='text-blue-600 hover:underline'>Obtener clave</a><br>• <b>Endpoints personalizados compatibles con OpenAI</b>: configura la URL base, el modelo y la clave en Ajustes de API",
     "faq_4_q": "¿Tocify funciona como app de escritorio?",

@@ -1097,7 +1097,7 @@
       if (guessedPages) {
         const shown = guessedPages.slice(0, MAX_GUESSED_TITLES).map((title) => `· ${title.length > 60 ? `${title.slice(0, 60)}…` : title}`);
         if (guessedPages.length > shown.length) shown.push('· …');
-        aiWarning = [$t('local_toc.done'), ...(shown.length ? [$t('local_toc.guessed'), ...shown] : [])].join('\n');
+        aiWarning = [$t('local_toc.done'), ...(shown.length ? [$t('local_toc.guessed'), ...shown] : []), $t('local_toc.use_key')].join('\n');
       }
 
       if (failures.length > 0) {

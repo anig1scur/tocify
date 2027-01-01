@@ -41,7 +41,7 @@
     "get_api_key": "Obtenir une clé",
     "api_key_hint": "Enregistrée uniquement dans ce navigateur",
     "api_key_placeholder": "Saisissez la clé API de votre fournisseur (facultatif)",
-    "byok_hint": "Sans clé, le sommaire est créé sur votre appareil. Avec votre propre clé, un modèle d'IA lit les mises en page plus difficiles. La mise en forme du texte et les graphes de connaissances demandent toujours une clé. Votre fournisseur facture l'utilisation.",
+    "byok_hint": "Fonctionne sans clé. Avec une clé, l'IA lit les pages, c'est plus précis. La mise en forme du texte et les graphes de connaissances demandent une clé. Votre fournisseur facture l'utilisation.",
     "api_info_label": "À propos de l'utilisation de l'API",
     "qwen_region_hint": "Le fournisseur Qwen intégré utilise le point d'accès de Pékin. Utilisez une clé de la même région ayant accès à votre modèle. Pour une autre région, choisissez « Compatible OpenAI » et saisissez l'URL de base correspondante.",
     "model_free": "Modèle gratuit",
@@ -273,12 +273,13 @@
     "partial_failure_title": "Certaines plages de pages ont échoué"
   },
   "local_toc": {
-    "reading": "Lecture sur votre appareil. Rien n'est envoyé.",
-    "download": "Téléchargement du modèle de reconnaissance : {loaded} sur {total} Mo. Seulement la première fois.",
-    "done": "Créé sur votre appareil. Vérifiez les titres et les numéros de page avant d'exporter.",
-    "guessed": "Ces numéros de page n'ont pas pu être lus et sont estimés :",
-    "failed": "Aucun sommaire n'a pu être lu dans ces pages sur votre appareil. Vérifiez la plage de pages, ou ajoutez votre propre clé API dans Réglages de l'API pour utiliser l'IA.",
-    "no_model": "Le modèle de reconnaissance n'a pas pu être chargé. Vérifiez votre connexion et réessayez, ou ajoutez votre propre clé API dans Réglages de l'API pour utiliser l'IA."
+    "reading": "Lecture sur votre appareil",
+    "download": "Téléchargement unique du modèle : {loaded} / {total} Mo",
+    "done": "Terminé. Vérifiez avant d'exporter.",
+    "guessed": "Numéros de page estimés :",
+    "failed": "Aucun sommaire trouvé. Vérifiez la plage de pages ou ajoutez une clé API pour utiliser l'IA.",
+    "no_model": "Modèle non chargé. Vérifiez votre connexion ou ajoutez une clé API pour utiliser l'IA.",
+    "use_key": "Avec une clé API, l'IA lit plus précisément."
   },
   "seo": {
     "why_title": "Pourquoi Tocify ?",
@@ -289,7 +290,7 @@
     "feature_2_title": "Édition par glisser-déposer",
     "feature_2_desc": "Organisez chapitres et niveaux en les faisant glisser.",
     "feature_3_title": "Confidentialité d'abord",
-    "feature_3_desc": "Ouverture, modification, OCR et enregistrement se font dans votre navigateur. Nous ne recevons jamais vos fichiers.",
+    "feature_3_desc": "Ouverture, modification, OCR et enregistrement se font dans votre navigateur.",
     "how_title": "Comment créer le sommaire d'un PDF",
     "how_step_1": "Importez votre PDF.",
     "how_step_2": "Choisissez les pages qui contiennent le sommaire.",
@@ -299,7 +300,7 @@
     "faq_1_q": "Tocify est-il gratuit ?",
     "faq_1_a": "L'édition de PDF, les signets, l'OCR dans le navigateur et les sommaires créés sur votre appareil sont gratuits, sans clé API. La reconnaissance par IA des mises en page difficiles, la mise en forme du texte et les graphes de connaissances utilisent votre propre clé API ; votre fournisseur facture l'utilisation.",
     "faq_2_q": "Mes données sont-elles en sécurité ?",
-    "faq_2_a": "Ouverture, modification, OCR et enregistrement se font dans votre navigateur : votre PDF ne nous est jamais envoyé. Seule exception, les fonctions d’IA : les pages ou le texte que vous choisissez vont directement au fournisseur d’IA que vous avez configuré. Nous comptons des étapes anonymes, comme un export, mais jamais les noms de fichiers ni leur contenu.",
+    "faq_2_a": "Ouverture, modification, OCR et enregistrement se font dans votre navigateur. Avec les fonctions d’IA, les pages ou le texte que vous choisissez vont au fournisseur d’IA que vous avez configuré. Nous comptons des étapes anonymes, comme un export, mais jamais les noms de fichiers ni leur contenu.",
     "faq_3_q": "Quels modèles Tocify prend-il en charge ?",
     "faq_3_a": "Aucune clé n'est nécessaire pour un sommaire créé sur votre appareil. Pour la reconnaissance par IA, il faut <b>votre propre clé API</b> ; plusieurs modèles sont pris en charge.<br><br>Actuellement :<br>• <b>Gemini</b> : <a href='https://aistudio.google.com/app/apikey' target='_blank' class='text-blue-600 hover:underline'>Obtenir une clé</a><br>• <b>Qwen</b> : <a href='https://bailian.console.aliyun.com/?tab=model#/api-key' target='_blank' class='text-blue-600 hover:underline'>Obtenir une clé</a><br>• <b>Doubao</b> : <a href='https://www.volcengine.com/docs/82379/1541594?lang=zh' target='_blank' class='text-blue-600 hover:underline'>Obtenir une clé</a><br>• <b>Zhipu</b> : <a href='https://open.bigmodel.cn/apikey/platform' target='_blank' class='text-blue-600 hover:underline'>Obtenir une clé</a><br>• <b>DeepSeek</b> : <a href='https://platform.deepseek.com/api_keys' target='_blank' class='text-blue-600 hover:underline'>Obtenir une clé</a><br>• <b>Points d'accès personnalisés compatibles OpenAI</b> : réglez l'URL de base, le modèle et la clé dans Réglages de l'API",
     "faq_4_q": "Tocify existe-t-il en application de bureau ?",

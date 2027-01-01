@@ -41,7 +41,7 @@
     "get_api_key": "キーを取得",
     "api_key_hint": "このブラウザにだけ保存されます",
     "api_key_placeholder": "プロバイダーの API キーを入力（任意）",
-    "byok_hint": "キーがなくても、目次はお使いの端末で作成できます。ご自身のキーを入れると、複雑なレイアウトを AI が読み取ります。テキストの整形とナレッジグラフにはキーが必要です。利用料はプロバイダーから請求されます。",
+    "byok_hint": "キーなしでも目次を作れます。キーを入れると AI が読み取り、より正確です。テキストの整形とナレッジグラフにはキーが必要です。利用料はプロバイダーから請求されます。",
     "api_info_label": "API の利用について",
     "qwen_region_hint": "内蔵の Qwen プロバイダーは北京リージョンのエンドポイントを使います。同じリージョンで、使うモデルにアクセスできるキーを入力してください。ほかのリージョンでは「OpenAI 互換」を選び、対応するベース URL を入力してください。",
     "model_free": "無料モデル",
@@ -273,12 +273,13 @@
     "partial_failure_title": "一部のページ範囲で失敗しました"
   },
   "local_toc": {
-    "reading": "お使いの端末で読み取っています。アップロードはしません。",
-    "download": "認識モデルをダウンロード中：{loaded} / {total} MB。初回だけ必要です。",
-    "done": "お使いの端末で作成しました。書き出す前にタイトルとページ番号を確認してください。",
-    "guessed": "次のページ番号は読み取れなかったため、推定です：",
-    "failed": "お使いの端末では、これらのページから目次を読み取れませんでした。ページ範囲を確認するか、API の設定でご自身の API キーを入力して AI をお使いください。",
-    "no_model": "認識モデルを読み込めませんでした。接続を確認してもう一度試すか、API の設定でご自身の API キーを入力して AI をお使いください。"
+    "reading": "お使いの端末で読み取り中",
+    "download": "初回のみモデルをダウンロード中：{loaded} / {total} MB",
+    "done": "作成しました。書き出す前に確認してください。",
+    "guessed": "推定したページ番号：",
+    "failed": "目次が見つかりません。ページ範囲を確認するか、API キーを入れて AI で読み取ってください。",
+    "no_model": "モデルを読み込めません。接続を確認するか、API キーを入れて AI で読み取ってください。",
+    "use_key": "API キーを入れると、AI でより正確に読み取れます。"
   },
   "seo": {
     "why_title": "Tocify を選ぶ理由",
@@ -289,7 +290,7 @@
     "feature_2_title": "ドラッグで編集",
     "feature_2_desc": "章の並べ替えや階層の調整をドラッグでかんたんに。",
     "feature_3_title": "プライバシー優先",
-    "feature_3_desc": "開く、編集、OCR、保存はすべてブラウザの中で行われます。ファイルが私たちに届くことはありません。",
+    "feature_3_desc": "開く、編集、OCR、保存はすべてブラウザの中で行われます。",
     "how_title": "PDF に目次を付ける手順",
     "how_step_1": "PDF をアップロードします。",
     "how_step_2": "目次が載っているページ範囲を選びます。",
@@ -299,7 +300,7 @@
     "faq_1_q": "Tocify は無料ですか？",
     "faq_1_a": "PDF の編集、しおり、ブラウザでの OCR、端末での目次作成は無料で、API キーも不要です。AI による複雑な目次の認識、テキストの整形、ナレッジグラフにはご自身の API キーが必要で、利用料はプロバイダーから請求されます。",
     "faq_2_q": "データは安全ですか？",
-    "faq_2_a": "開く、編集、OCR、保存はすべてブラウザの中で行われ、PDF が私たちにアップロードされることはありません。AI 機能だけは例外で、選んだページやテキストが、ご自身で設定した AI プロバイダーに直接送られます。書き出しなどの操作は匿名で数えますが、ファイル名や内容は記録しません。",
+    "faq_2_a": "開く、編集、OCR、保存はブラウザの中で行われます。AI 機能では、選んだページやテキストが、ご自身で設定した AI プロバイダーに送られます。書き出しなどの操作は匿名で数えますが、ファイル名や内容は記録しません。",
     "faq_3_q": "どのモデルに対応していますか？",
     "faq_3_a": "端末での目次作成にキーは不要です。AI で認識する場合は<b>ご自身の API キー</b>が必要で、複数のモデルに対応しています。<br><br>現在の対応：<br>• <b>Gemini</b>：<a href='https://aistudio.google.com/app/apikey' target='_blank' class='text-blue-600 hover:underline'>キーを取得</a><br>• <b>Qwen</b>：<a href='https://bailian.console.aliyun.com/?tab=model#/api-key' target='_blank' class='text-blue-600 hover:underline'>キーを取得</a><br>• <b>Doubao</b>：<a href='https://www.volcengine.com/docs/82379/1541594?lang=zh' target='_blank' class='text-blue-600 hover:underline'>キーを取得</a><br>• <b>Zhipu</b>：<a href='https://open.bigmodel.cn/apikey/platform' target='_blank' class='text-blue-600 hover:underline'>キーを取得</a><br>• <b>DeepSeek</b>：<a href='https://platform.deepseek.com/api_keys' target='_blank' class='text-blue-600 hover:underline'>キーを取得</a><br>• <b>OpenAI 互換のカスタムエンドポイント</b>：API の設定でベース URL、モデル、キーを入力",
     "faq_4_q": "パソコンで動くアプリはありますか？",

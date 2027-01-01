@@ -41,7 +41,7 @@
     "get_api_key": "Get Key",
     "api_key_hint": "Stored locally only",
     "api_key_placeholder": "Enter your provider API key (optional)",
-    "byok_hint": "Without a key, the outline is made on your device. With your own key, an AI model reads harder layouts. Text formatting and knowledge graphs always need a key. Your provider bills API usage.",
+    "byok_hint": "Works without a key. With one, AI reads the pages, which is more accurate. Text formatting and knowledge graphs need a key. Your provider bills usage.",
     "api_info_label": "API usage details",
     "qwen_region_hint": "The built-in Qwen provider uses the Beijing endpoint. Use a key from the same region with access to your model. For other regions, select OpenAI Compatible and enter the matching base URL.",
     "model_free": "Free model",
@@ -272,12 +272,13 @@
     "partial_failure_title": "Some page ranges failed"
   },
   "local_toc": {
-    "reading": "Reading on your device. Nothing is uploaded.",
-    "download": "Downloading the recognition model: {loaded} of {total} MB. Only needed the first time.",
-    "done": "Made on your device. Check titles and page numbers before you export.",
-    "guessed": "These page numbers couldn't be read and are estimates:",
-    "failed": "No contents list could be read from these pages on your device. Check the page range, or add your own API key in API Settings to use AI.",
-    "no_model": "The recognition model couldn't be loaded. Check your connection and try again, or add your own API key in API Settings to use AI."
+    "reading": "Reading on your device",
+    "download": "Downloading the model: {loaded} / {total} MB, first time only",
+    "done": "Done. Check it before you export.",
+    "guessed": "Estimated page numbers:",
+    "failed": "No contents list found. Check the page range, or add an API key to use AI.",
+    "no_model": "Couldn't load the model. Check your connection, or add an API key to use AI.",
+    "use_key": "Add an API key to use AI. It is more accurate."
   },
   "seo": {
     "why_title": "Why Choose Tocify?",
@@ -288,7 +289,7 @@
     "feature_2_title": "Drag & Drop Editing",
     "feature_2_desc": "Easily organize chapters with our intuitive drag-and-drop interface.",
     "feature_3_title": "Privacy First",
-    "feature_3_desc": "Opening, editing, OCR and saving all happen in your browser. We never receive your files.",
+    "feature_3_desc": "Opening, editing, OCR and saving all happen in your browser.",
     "how_title": "How to Generate PDF ToC",
     "how_step_1": "Upload your PDF file.",
     "how_step_2": "Select the page range containing the directory.",
@@ -298,7 +299,7 @@
     "faq_1_q": "Is Tocify free?",
     "faq_1_a": "PDF editing, bookmarks, local OCR, and outlines made on your device are free and need no API key. Recognizing harder layouts with AI, text formatting, and knowledge graphs use your own API key; your provider bills API usage.",
     "faq_2_q": "Is my data safe?",
-    "faq_2_a": "Opening, editing, OCR and saving all run in your browser, so your PDF is never uploaded to us. AI features are the exception: the pages or text you choose go straight to the AI provider you set up. We count anonymous steps, such as an export, but never file names or contents.",
+    "faq_2_a": "Opening, editing, OCR and saving run in your browser. For AI features, the pages or text you choose go to the AI provider you set up. We count anonymous steps, such as an export, but never file names or contents.",
     "faq_3_q": "Which models does Tocify support?",
     "faq_3_a": "No key is needed for an outline made on your device. For AI recognition, <b>bring your own API key</b>.<br><br>Currently supported:<br>• <b>Gemini</b>: <a href='https://aistudio.google.com/app/apikey' target='_blank' class='text-blue-600 hover:underline'>Get Key</a><br>• <b>Qwen</b>: <a href='https://bailian.console.aliyun.com/?tab=model#/api-key' target='_blank' class='text-blue-600 hover:underline'>Get Key</a><br>• <b>Doubao</b>: <a href='https://www.volcengine.com/docs/82379/1541594?lang=zh' target='_blank' class='text-blue-600 hover:underline'>Get Key</a><br>• <b>Zhipu</b>: <a href='https://open.bigmodel.cn/apikey/platform' target='_blank' class='text-blue-600 hover:underline'>Get Key</a><br>• <b>DeepSeek</b>: <a href='https://platform.deepseek.com/api_keys' target='_blank' class='text-blue-600 hover:underline'>Get Key</a><br>• <b>OpenAI-compatible custom endpoints</b>: configure Base URL, model, and key in API Settings",
     "faq_4_q": "Can Tocify run on the client side?",

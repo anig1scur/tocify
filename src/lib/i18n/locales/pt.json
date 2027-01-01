@@ -41,7 +41,7 @@
     "get_api_key": "Obter chave",
     "api_key_hint": "Guardada só neste navegador",
     "api_key_placeholder": "Digite a chave de API do seu provedor (opcional)",
-    "byok_hint": "Sem chave, o sumário é criado no seu dispositivo. Com a sua própria chave, um modelo de IA lê layouts mais difíceis. A formatação de texto e os grafos de conhecimento sempre precisam de uma chave. O seu provedor cobra o uso da API.",
+    "byok_hint": "Funciona sem chave. Com uma, a IA lê as páginas e é mais precisa. A formatação de texto e os grafos de conhecimento precisam de uma chave. O seu provedor cobra o uso.",
     "api_info_label": "Sobre o uso da API",
     "qwen_region_hint": "O provedor Qwen integrado usa o endpoint de Pequim. Use uma chave da mesma região com acesso ao seu modelo. Para outras regiões, escolha \"Compatível com OpenAI\" e digite a URL base correspondente.",
     "model_free": "Modelo gratuito",
@@ -273,12 +273,13 @@
     "partial_failure_title": "Alguns intervalos de páginas falharam"
   },
   "local_toc": {
-    "reading": "Lendo no seu dispositivo. Nada é enviado.",
-    "download": "Baixando o modelo de reconhecimento: {loaded} de {total} MB. Só na primeira vez.",
-    "done": "Criado no seu dispositivo. Confira os títulos e os números de página antes de exportar.",
-    "guessed": "Estes números de página não puderam ser lidos e são estimativas:",
-    "failed": "Não foi possível ler um sumário nestas páginas no seu dispositivo. Confira o intervalo de páginas ou adicione a sua própria chave de API nos Ajustes da API para usar IA.",
-    "no_model": "Não foi possível carregar o modelo de reconhecimento. Confira a conexão e tente de novo, ou adicione a sua própria chave de API nos Ajustes da API para usar IA."
+    "reading": "Lendo no seu dispositivo",
+    "download": "Baixando o modelo, só desta vez: {loaded} / {total} MB",
+    "done": "Pronto. Confira antes de exportar.",
+    "guessed": "Números de página estimados:",
+    "failed": "Nenhum sumário encontrado. Confira o intervalo de páginas ou adicione uma chave de API para usar IA.",
+    "no_model": "Não foi possível carregar o modelo. Confira a conexão ou adicione uma chave de API para usar IA.",
+    "use_key": "Com uma chave de API, a IA lê com mais precisão."
   },
   "seo": {
     "why_title": "Por que o Tocify?",
@@ -289,7 +290,7 @@
     "feature_2_title": "Edição arrastando",
     "feature_2_desc": "Organize capítulos e níveis facilmente arrastando.",
     "feature_3_title": "Privacidade em primeiro lugar",
-    "feature_3_desc": "Abrir, editar, fazer OCR e salvar acontece no seu navegador. Nunca recebemos os seus arquivos.",
+    "feature_3_desc": "Abrir, editar, fazer OCR e salvar acontece no seu navegador.",
     "how_title": "Como criar o sumário de um PDF",
     "how_step_1": "Envie o seu PDF.",
     "how_step_2": "Escolha as páginas que contêm o sumário.",
@@ -299,7 +300,7 @@
     "faq_1_q": "O Tocify é gratuito?",
     "faq_1_a": "A edição de PDF, os marcadores, o OCR no navegador e os sumários criados no seu dispositivo são gratuitos e não precisam de chave de API. Reconhecer layouts difíceis com IA, formatar texto e os grafos de conhecimento usam a sua própria chave de API; o seu provedor cobra o uso.",
     "faq_2_q": "Os meus dados estão seguros?",
-    "faq_2_a": "Abrir, editar, fazer OCR e salvar acontece no seu navegador, então o seu PDF nunca é enviado para nós. A exceção são as funções de IA: as páginas ou o texto que você escolher vão direto para o provedor de IA que você configurou. Contamos etapas anônimas, como uma exportação, mas nunca nomes de arquivos nem o conteúdo.",
+    "faq_2_a": "Abrir, editar, fazer OCR e salvar acontece no seu navegador. Com as funções de IA, as páginas ou o texto que você escolher vão para o provedor de IA que você configurou. Contamos etapas anônimas, como uma exportação, mas nunca nomes de arquivos nem o conteúdo.",
     "faq_3_q": "Quais modelos o Tocify suporta?",
     "faq_3_a": "Um sumário criado no seu dispositivo não precisa de chave. Para o reconhecimento com IA, você precisa da <b>sua própria chave de API</b>; vários modelos são suportados.<br><br>Atualmente:<br>• <b>Gemini</b>: <a href='https://aistudio.google.com/app/apikey' target='_blank' class='text-blue-600 hover:underline'>Obter chave</a><br>• <b>Qwen</b>: <a href='https://bailian.console.aliyun.com/?tab=model#/api-key' target='_blank' class='text-blue-600 hover:underline'>Obter chave</a><br>• <b>Doubao</b>: <a href='https://www.volcengine.com/docs/82379/1541594?lang=zh' target='_blank' class='text-blue-600 hover:underline'>Obter chave</a><br>• <b>Zhipu</b>: <a href='https://open.bigmodel.cn/apikey/platform' target='_blank' class='text-blue-600 hover:underline'>Obter chave</a><br>• <b>DeepSeek</b>: <a href='https://platform.deepseek.com/api_keys' target='_blank' class='text-blue-600 hover:underline'>Obter chave</a><br>• <b>Endpoints personalizados compatíveis com OpenAI</b>: configure a URL base, o modelo e a chave nos Ajustes da API",
     "faq_4_q": "O Tocify tem app para computador?",

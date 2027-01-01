@@ -1,8 +1,7 @@
 import type {LandingLang, LandingSlug} from './slugs';
 
 // Copy for the search landing pages. Rules it follows, so later edits can too:
-// - "Not uploaded" is only true of opening, editing, OCR and saving. AI outlines send the chosen
-//   pages to the visitor's own provider.
+// - Don't write that nothing is uploaded. Do say that with a key, the chosen pages go to the visitor's own AI provider.
 // - The 700-page timing is one reader's report (issue #69), so it is always labelled as one.
 // - No accuracy percentages: nothing here has been measured.
 
@@ -108,7 +107,7 @@ export const LANDING_PAGES: Record<LandingSlug, LandingPage> = {
     },
     stepsTitle: 'From contents page to bookmarks',
     steps: [
-      {title: 'Open the PDF', text: 'It opens on your own device, so there is no upload to wait for, even with a very large scan.'},
+      {title: 'Open the PDF', text: 'Choose a file or drop it on the page. Very large scans work too.'},
       {title: 'Pick the contents pages', text: 'Drag across the thumbnails that show the printed contents. Usually that is one to five pages.'},
       {title: 'Generate the outline', text: 'Tocify reads the titles, levels and page numbers on your device. It points out any page number it had to estimate.'},
       {title: 'Line up the page numbers', text: 'Covers and prefaces push everything back, so printed page 5 is rarely page 5 of the file. Show Tocify where the first chapter starts and the rest shift with it.'},
@@ -117,7 +116,7 @@ export const LANDING_PAGES: Record<LandingSlug, LandingPage> = {
     key: {
       title: 'Do I need an AI key?',
       text: [
-        'No. Most contents pages can be read on your device. For an unusual layout, you can add a key from Google Gemini, Qwen, Zhipu, Doubao or any OpenAI-compatible service, and an AI model reads the page instead. The key is saved only in your browser.',
+        'No. Tocify can read most contents pages by itself. With a key from Google Gemini, Qwen, Zhipu, Doubao or any OpenAI-compatible service, an AI model reads them, which is more accurate. The key is saved only in your browser.',
         `Google gives out ${link('https://aistudio.google.com/app/apikey', 'Gemini keys')} with a free tier. On that tier, Google may use what you send to improve its products.`,
       ],
       pasteTitle: 'Have the contents as text? Paste it',
@@ -126,8 +125,7 @@ export const LANDING_PAGES: Record<LandingSlug, LandingPage> = {
     },
     whereTitle: 'Where your pages go',
     where: [
-      {what: 'Opening, editing and saving the PDF', place: 'Stays in your browser', local: true},
-      {what: 'Generating the outline', place: 'Stays in your browser', local: true},
+      {what: 'Opening, generating, editing and saving', place: 'In your browser', local: true},
       {what: 'Generating it with your AI key', place: 'Only the contents pages you pick go to the AI provider you chose', local: false},
       {what: 'Usage counts', place: 'Anonymous totals, such as “a PDF was exported”. Never file names, titles or page contents', local: false},
     ],
@@ -148,10 +146,10 @@ export const LANDING_PAGES: Record<LandingSlug, LandingPage> = {
 
   'make-scanned-pdf-searchable': {
     tool: 'ocr',
-    title: 'Make a Scanned PDF Searchable, No Upload | Tocify',
+    title: 'Make a Scanned PDF Searchable with Free OCR | Tocify',
     description:
-      'OCR a scanned PDF inside your browser: no upload, no account, no API key. Check the recognized text, fix it, and save a searchable PDF that looks the same.',
-    h1: 'Make a scanned PDF searchable without uploading it',
+      'OCR a scanned PDF in your browser, free, with no account and no API key. Check the recognized text, fix it, and save a searchable PDF that looks the same.',
+    h1: 'Make a scanned PDF searchable',
     lead: 'A scan is a stack of pictures, so searching it finds nothing. Tocify reads the pages inside your browser and adds a hidden text layer. The book looks the same, and now you can search and copy it.',
     drop: {...dropEn, note: 'Free and open source. No account, no API key.'},
     demo: {
@@ -184,9 +182,8 @@ export const LANDING_PAGES: Record<LandingSlug, LandingPage> = {
     },
     whereTitle: 'Where your pages go',
     where: [
-      {what: 'Opening the PDF and running OCR', place: 'Stays in your browser', local: true},
-      {what: 'Checking the text and saving', place: 'Stays in your browser', local: true},
-      {what: 'The OCR model', place: 'Downloaded to you once; nothing is sent back', local: true},
+      {what: 'Opening, OCR, checking and saving', place: 'In your browser', local: true},
+      {what: 'The OCR model', place: 'Downloaded once', local: true},
       {what: 'Usage counts', place: 'Anonymous totals, such as “OCR finished”. Never file names or page contents', local: false},
     ],
     faqTitle: 'Questions',
@@ -231,7 +228,7 @@ export const LANDING_PAGES: Record<LandingSlug, LandingPage> = {
     },
     stepsTitle: '从目录页到书签',
     steps: [
-      {title: '打开 PDF', text: '文件直接在你的电脑上打开，再大也不用等上传。'},
+      {title: '打开 PDF', text: '选一个文件，或者直接拖进来。很大的扫描书也可以。'},
       {title: '选中目录页', text: '在缩略图上拖一下，框住印着目录的那几页，一般是一到五页。'},
       {title: '生成目录', text: 'Tocify 在你的设备上读出标题、层级和页码。有哪个页码是估计的，会告诉你。'},
       {title: '对齐页码', text: '书前面有封面和前言，书上的第 5 页往往不是文件的第 5 页。告诉 Tocify 第一章从哪里开始，后面的页码会一起改好。'},
@@ -240,7 +237,7 @@ export const LANDING_PAGES: Record<LandingSlug, LandingPage> = {
     key: {
       title: '要不要 AI key',
       text: [
-        '不用。大多数目录页在你的设备上就能读出来。版式特别的，可以填 Gemini、通义千问、智谱、豆包或任何兼容 OpenAI 接口的 key，改由 AI 模型来读。key 只保存在你的浏览器里。',
+        '不用，大多数目录页 Tocify 自己就能读。填上 Gemini、通义千问、智谱、豆包或任何兼容 OpenAI 接口的 key，可以用 AI 识别，更准。key 只保存在你的浏览器里。',
         `Google 的 ${link('https://aistudio.google.com/app/apikey', 'Gemini key')} 有免费额度。用免费额度时，Google 可能会用你发送的内容改进它的产品。`,
       ],
       pasteTitle: '手头有目录文字？直接粘贴',
@@ -249,8 +246,7 @@ export const LANDING_PAGES: Record<LandingSlug, LandingPage> = {
     },
     whereTitle: '你的文件会去哪里',
     where: [
-      {what: '打开、编辑、导出 PDF', place: '只在你的浏览器里', local: true},
-      {what: '生成目录', place: '只在你的浏览器里', local: true},
+      {what: '打开、生成、编辑、导出', place: '在你的浏览器里', local: true},
       {what: '用自己的 AI key 生成目录', place: '只有你选中的目录页会发给你自己填的那家 AI 服务商', local: false},
       {what: '使用统计', place: '只有匿名计数，比如“导出了一个 PDF”。不含文件名、标题和页面内容', local: false},
     ],
@@ -271,9 +267,9 @@ export const LANDING_PAGES: Record<LandingSlug, LandingPage> = {
 
   'zh/make-scanned-pdf-searchable': {
     tool: 'ocr',
-    title: '扫描版 PDF 转可搜索 PDF，本地 OCR 不上传 | Tocify',
-    description: '在浏览器里给扫描版 PDF 做 OCR，生成可搜索、可复制的双层 PDF。文件不上传，不用注册，不用 key，识别结果可以先校对再导出。',
-    h1: '扫描版 PDF 变成可搜索，\n文件不用上传',
+    title: '扫描版 PDF 转可搜索 PDF，免费在线 OCR | Tocify',
+    description: '在浏览器里给扫描版 PDF 做 OCR，生成可搜索、可复制的双层 PDF。免费，不用注册，不用 key，识别结果可以先校对再导出。',
+    h1: '把扫描版 PDF\n变成可搜索 PDF',
     lead: '扫描版的每一页都是图片，搜不到字，也复制不了。Tocify 在你的浏览器里识别文字，给每一页加上一层看不见的文字，做成双层 PDF。样子不变，从此能搜能复制。',
     drop: {...dropZh, note: '免费开源，不用注册，也不用 key。'},
     demo: {
@@ -306,9 +302,8 @@ export const LANDING_PAGES: Record<LandingSlug, LandingPage> = {
     },
     whereTitle: '你的文件会去哪里',
     where: [
-      {what: '打开 PDF、识别文字', place: '只在你的浏览器里', local: true},
-      {what: '校对、导出', place: '只在你的浏览器里', local: true},
-      {what: 'OCR 模型', place: '下载到你的电脑，只下一次，不会往回传东西', local: true},
+      {what: '打开、识别、校对、导出', place: '在你的浏览器里', local: true},
+      {what: 'OCR 模型', place: '只下载一次', local: true},
       {what: '使用统计', place: '只有匿名计数，比如“识别完成”。不含文件名和页面内容', local: false},
     ],
     faqTitle: '常见问题',
