@@ -4,7 +4,13 @@
 
   export let isAiLoading: boolean;
   export let tocRanges: {start: number; end: number}[];
-  export let aiProgress: {current: number; total: number} | null = null;
+  export let aiProgress: {current: number; total: number; download?: {loadedBytes: number; totalBytes: number}} | null = null;
+  export let isReadOnDevice = false;
+
+  const toMB = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
+
+  $: download = aiProgress?.download;
+  $: isDownloading = download !== undefined && download.loadedBytes < download.totalBytes;
 </script>
 
 {#if isAiLoading}
@@ -27,7 +33,13 @@
         </span>
         <br />
         <br />
-        <span>{$t('loading.take_minutes')}</span>
+        <span class="text-base font-normal">
+          {#if isDownloading && download}
+            {$t('local_toc.download', {values: {loaded: toMB(download.loadedBytes), total: toMB(download.totalBytes)}})}
+          {:else}
+            {$t(isReadOnDevice ? 'local_toc.reading' : 'loading.take_minutes')}
+          {/if}
+        </span>
       </div>
       <div class="animate-spin rounded-full h-12 w-12 border-4 border-black border-t-transparent"></div>
 

@@ -5,6 +5,7 @@ import {_} from 'svelte-i18n';
 import { processTocWithDiagnosticsDirect } from '$lib/llm/client';
 import {requiresUserApiKey, type ModelOverrides, type TocRecognitionResult} from '$lib/llm/core';
 import { MAX_CONCURRENT_TOC_REQUESTS, normalizePagesPerRequest } from '$lib/llm/batching';
+import type {OcrModelDownloadProgress} from '$lib/ocr/models';
 import type {RecognitionIgnoreRegion} from '$lib/pdf/recognition-ignore';
 import type {AiTocItem} from '$lib/utils/toc';
 
@@ -38,27 +39,28 @@ interface AiTocOptions {
   recognitionIgnoreRegions?: RecognitionIgnoreRegion[];
   signal?: AbortSignal;
   onProgress?: (current: number, total: number) => void;
+  /** Without an API key, scanned pages are read by a small model that is downloaded the first time. */
+  onModelDownload?: (progress: OcrModelDownloadProgress) => void;
 }
 
 export interface GenerateTocResult {
   items: AiTocItem[];
   chunkFailures: ChunkFailure[];
   chunkWarnings: ChunkWarning[];
+  /** Titles whose page number is an estimate. Only when the pages were read on the device. */
+  guessedPages?: string[];
 }
+
+/** OCR takes seconds a page, and the contents of a book rarely fill this many. */
+const MAX_LOCAL_PAGES = 40;
 
 function t(key: string, values?: Record<string, string | number>): string {
   return get(_)(key, { values }) as string;
 }
 
 export async function generateToc(
-  { pdfInstance, ranges, startPage, endPage, apiKey, provider, customBaseUrl, doubaoEndpointIdText, doubaoEndpointIdVision, modelOverrides, visionPrompt, pagesPerRequest, recognitionIgnoreRegions = [], onProgress, signal }: AiTocOptions
+  { pdfInstance, ranges, startPage, endPage, apiKey, provider, customBaseUrl, doubaoEndpointIdText, doubaoEndpointIdVision, modelOverrides, visionPrompt, pagesPerRequest, recognitionIgnoreRegions = [], onProgress, onModelDownload, signal }: AiTocOptions
 ): Promise<GenerateTocResult> {
-
-  if (requiresUserApiKey(apiKey)) {
-    const err = new Error(t('error.needs_api_key')) as Error & { code?: string };
-    err.code = ERROR_NEEDS_API_KEY;
-    throw err;
-  }
 
   const fetchChunk = (images: string[]) => processTocWithDiagnosticsDirect({
     signal, images, apiKey: apiKey!, provider, customBaseUrl, doubaoEndpointIdText,
@@ -73,6 +75,22 @@ export async function generateToc(
     finalRanges = [{ start: startPage, end: endPage }];
   } else {
     throw new Error(t('error.no_page_ranges'));
+  }
+
+  if (requiresUserApiKey(apiKey)) {
+    const pages = [...new Set(finalRanges.flatMap(({ start, end }) => Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i)))];
+    if (pages.length > MAX_LOCAL_PAGES) throw new Error(t('error.too_many_pages', { max: MAX_LOCAL_PAGES }));
+    const { generateTocLocally } = await import('$lib/toc/local-toc');
+    const { items, guessedPages } = await generateTocLocally({
+      pdfInstance, pages, recognitionIgnoreRegions, signal, onProgress, onDownload: onModelDownload,
+      messages: { noModel: t('local_toc.no_model'), timeout: t('local_toc.failed') },
+    });
+    if (!items.length) {
+      const err = new Error(t('local_toc.failed')) as Error & { code?: string };
+      err.code = ERROR_NEEDS_API_KEY;
+      throw err;
+    }
+    return { items, guessedPages, chunkFailures: [], chunkWarnings: [] };
   }
 
   const service = get(pdfService);

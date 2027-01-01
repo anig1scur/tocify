@@ -5,7 +5,7 @@
 
 Tocify is a free, open-source web app for editing PDF bookmarks and creating printable tables of contents. It can use AI to turn scanned contents pages or pasted text into a structured outline.
 
-To use AI features, add your provider API key in **API Settings**. PDF editing and local OCR are available without a key.
+Without an API key, Tocify reads the contents pages in your browser and makes the outline there. To have an AI model read harder layouts, add your provider API key in **API Settings**.
 
 ## Usage
 
@@ -29,4 +29,4 @@ To use AI features, add your provider API key in **API Settings**. PDF editing a
 
 Run `pnpm install` and `pnpm dev`, then open `http://localhost:5173`.
 
-Run `pnpm test:llm` and `pnpm test:lifecycle` for checks that don't use provider API quota. For live model tests, copy [.env.example](.env.example) to `.env.local`, add a test API key, and run `pnpm test:llm:live`.
+Run `pnpm test:llm`, `pnpm test:contents` and `pnpm test:lifecycle` for checks that don't use provider API quota. For live model tests, copy [.env.example](.env.example) to `.env.local`, add a test API key, and run `pnpm test:llm:live`.
