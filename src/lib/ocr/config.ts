@@ -28,8 +28,18 @@ export const OCR_RESOLUTION_QUALITY_SIZES: Record<OcrResolutionQuality, number> 
 
 // Official PP-OCRv6 ONNX packages (a tar holding inference.onnx + inference.yml), served from
 // Cloudflare R2. The worker behind this address copies each file from Baidu's official bucket
-// the first time it is asked for (Baidu's bucket can't be read by browsers directly: no CORS).
-export const OCR_MODEL_BASE_URL = 'https://models.aeriszhu.com/paddleocr/';
+// the first time it is asked for. The bucket itself is slower, so it is only the last resort.
+const OCR_MODEL_BASE_URL = 'https://models.aeriszhu.com/paddleocr/';
+const OCR_MODEL_OFFICIAL_BASE_URL =
+  'https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/';
+
+// Tried in this order. Ours comes twice: a dropped connection on a large file shouldn't send
+// anyone to the slower one.
+export const OCR_MODEL_BASE_URLS = [
+  OCR_MODEL_BASE_URL,
+  OCR_MODEL_BASE_URL,
+  OCR_MODEL_OFFICIAL_BASE_URL,
+];
 
 export const OCR_MODEL_CACHE_NAME = 'tocify-ocr-models-v1';
 export const OCR_MODEL_CONNECT_TIMEOUT_MS = 10_000;

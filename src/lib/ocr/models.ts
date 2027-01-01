@@ -1,5 +1,5 @@
 import {
-  OCR_MODEL_BASE_URL,
+  OCR_MODEL_BASE_URLS,
   OCR_MODEL_CACHE_NAME,
   OCR_MODEL_CONFIGS,
   OCR_MODEL_CONNECT_TIMEOUT_MS,
@@ -121,10 +121,9 @@ async function loadModelFile(
   }
 
   const errors: string[] = [];
-  // One retry: a dropped connection on a large file shouldn't fail the whole run.
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (const baseUrl of OCR_MODEL_BASE_URLS) {
     try {
-      const blob = await fetchFromSource(`${OCR_MODEL_BASE_URL}${fileName}`, onBytes);
+      const blob = await fetchFromSource(`${baseUrl}${fileName}`, onBytes);
       if (cache) {
         void cache
           .put(cacheKeyFor(fileName), new Response(blob, { headers: { 'Content-Type': 'application/x-tar' } }))

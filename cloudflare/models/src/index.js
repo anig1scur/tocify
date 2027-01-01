@@ -1,8 +1,8 @@
 // models.aeriszhu.com — serves the PaddleOCR model packages Tocify's OCR page runs in the browser.
 //
 // Each file is copied from Baidu's official bucket into R2 the first time someone asks for it,
-// then served from R2 and Cloudflare's edge cache. Baidu's bucket sends no CORS headers, so
-// browsers can't read it directly; this worker adds them. Only the files listed below are served.
+// then served from R2 and Cloudflare's edge cache. Only the files listed below are served; for any
+// other file the site falls back to Baidu's bucket, which is slower.
 
 const UPSTREAM = 'https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/';
 
