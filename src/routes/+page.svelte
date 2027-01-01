@@ -13,7 +13,7 @@
   import {onMount, onDestroy, tick} from 'svelte';
   import {get} from 'svelte/store';
   import {fade, fly} from 'svelte/transition';
-  import {t, isLoading} from 'svelte-i18n';
+  import {t} from 'svelte-i18n';
   import {injectAnalytics} from '@vercel/analytics/sveltekit';
   import type * as PdfjsLibTypes from 'pdfjs-dist';
   import {init, trackEvent} from '@aptabase/web';
@@ -1454,133 +1454,127 @@
   />
 {/if}
 
-{#if $isLoading}
-  <div class="fixed inset-0 bg-white flex items-center justify-center z-50">
-    <div class="animate-spin rounded-full h-12 w-12 border-4 border-black border-t-transparent"></div>
-  </div>
-{:else}
-  <h1 class="sr-only">Generate PDF bookmarks / table of contents in browser — AI-powered, private, online and free.</h1>
+<h1 class="sr-only">Generate PDF bookmarks / table of contents in browser — AI-powered, private, online and free.</h1>
 
-  <div
-    class="flex flex-col mt-5 lg:flex-row lg:items-start lg:mt-8 p-2 md:p-4 md:pr-3 gap-4 lg:gap-8 mx-auto w-[95%] md:w-[90%] xl:w-[80%] 3xl:w-[75%] max-w-6xl justify-between"
-  >
-    <SidebarPanel
-      {pdfState}
-      {originalPdfInstance}
-      {tocPdfInstance}
-      {isAiLoading}
-      {aiError}
-      {aiWarning}
-      {config}
-      {customApiConfig}
-      {tocPageCount}
-      {isPreviewMode}
-      bind:tocRanges
-      bind:activeRangeIndex
-      bind:addPhysicalTocPage
-      bind:isTocConfigExpanded
-      bind:isApiConfigExpanded
-      on:openhelp={() => (showHelpModal = true)}
-      on:apiConfigChange={handleApiConfigChange}
-      on:apiConfigSave={handleApiConfigSave}
-      on:updateField={(e) => updateTocField(e.detail.path, e.detail.value)}
-      on:jumpToTocPage={jumpToTocPage}
-      on:jumpToPage={(e) => {
-        let physicalTarget = e.detail.page !== undefined ? e.detail.page : (e.detail.to + config.pageOffset);
-        let finalPage = physicalTarget;
-        if (isPreviewMode) {
-           if (physicalTarget >= (config.insertAtPage || 2)) {
-              finalPage = physicalTarget + tocPageCount;
-           }
-        }
-        jumpToPage(finalPage);
-      }}
-      on:generateAi={generateTocFromAI}
-      on:hoveritem={handleTocItemHover}
-      on:fileselect={(e) => loadPdfFile(e.detail)}
-      on:viewerMessage={handleViewerMessage}
-      on:togglePreview={togglePreviewMode}
-      on:export={exportPDF}
-      on:addRange={handleAddRange}
-      on:removeRange={handleRemoveRange}
-      on:setActiveRange={handleSetActiveRange}
-      on:rangeChange={handleRangeChange}
-      on:updateActiveRange={handleUpdateActiveRange}
-      on:aiFormatResponse={handleAiFormatResponse}
-      bind:tocEditor
-    />
+<div
+  class="flex flex-col mt-5 lg:flex-row lg:items-start lg:mt-8 p-2 md:p-4 md:pr-3 gap-4 lg:gap-8 mx-auto w-[95%] md:w-[90%] xl:w-[80%] 3xl:w-[75%] max-w-6xl justify-between"
+>
+  <SidebarPanel
+    {pdfState}
+    {originalPdfInstance}
+    {tocPdfInstance}
+    {isAiLoading}
+    {aiError}
+    {aiWarning}
+    {config}
+    {customApiConfig}
+    {tocPageCount}
+    {isPreviewMode}
+    bind:tocRanges
+    bind:activeRangeIndex
+    bind:addPhysicalTocPage
+    bind:isTocConfigExpanded
+    bind:isApiConfigExpanded
+    on:openhelp={() => (showHelpModal = true)}
+    on:apiConfigChange={handleApiConfigChange}
+    on:apiConfigSave={handleApiConfigSave}
+    on:updateField={(e) => updateTocField(e.detail.path, e.detail.value)}
+    on:jumpToTocPage={jumpToTocPage}
+    on:jumpToPage={(e) => {
+      let physicalTarget = e.detail.page !== undefined ? e.detail.page : (e.detail.to + config.pageOffset);
+      let finalPage = physicalTarget;
+      if (isPreviewMode) {
+         if (physicalTarget >= (config.insertAtPage || 2)) {
+            finalPage = physicalTarget + tocPageCount;
+         }
+      }
+      jumpToPage(finalPage);
+    }}
+    on:generateAi={generateTocFromAI}
+    on:hoveritem={handleTocItemHover}
+    on:fileselect={(e) => loadPdfFile(e.detail)}
+    on:viewerMessage={handleViewerMessage}
+    on:togglePreview={togglePreviewMode}
+    on:export={exportPDF}
+    on:addRange={handleAddRange}
+    on:removeRange={handleRemoveRange}
+    on:setActiveRange={handleSetActiveRange}
+    on:rangeChange={handleRangeChange}
+    on:updateActiveRange={handleUpdateActiveRange}
+    on:aiFormatResponse={handleAiFormatResponse}
+    bind:tocEditor
+  />
 
-    <PreviewPanel
-      {isFileLoading}
-      bind:pdfState
-      {originalPdfInstance}
-      {tocPdfInstance}
-      {isPreviewMode}
-      {isPreviewLoading}
-      {tocRanges}
-      {tocSelectionPageNumbers}
-      {recognitionIgnoreRegions}
-      {activeRangeIndex}
-      {tocPageCount}
-      {addPhysicalTocPage}
-      {jumpToTocPage}
-      {currentTocPath}
-      {prefetchPageNum}
-      bind:highlightPageNum
-      bind:isDragging
-      on:fileselect={(e) => loadPdfFile(e.detail)}
-      on:updateActiveRange={handleUpdateActiveRange}
-      on:togglePreview={togglePreviewMode}
-      on:export={exportPDF}
-      on:openChapterExport={openChapterExportModal}
-      on:openRecognitionIgnore={openRecognitionIgnoreEditor}
-      on:recognitionIgnoreRegionsChange={(e) => (recognitionIgnoreRegions = e.detail)}
-    />
-  </div>
-
-  <RecognitionIgnoreEditor
-    bind:this={recognitionIgnoreEditor}
-    pdfInstance={originalPdfInstance}
+  <PreviewPanel
+    {isFileLoading}
+    bind:pdfState
+    {originalPdfInstance}
+    {tocPdfInstance}
+    {isPreviewMode}
+    {isPreviewLoading}
     {tocRanges}
     {tocSelectionPageNumbers}
-    ignoreRegions={recognitionIgnoreRegions}
-    totalPages={originalPdfInstance?.numPages || pdfState.totalPages}
-    on:change={(e) => (recognitionIgnoreRegions = e.detail)}
+    {recognitionIgnoreRegions}
+    {activeRangeIndex}
+    {tocPageCount}
+    {addPhysicalTocPage}
+    {jumpToTocPage}
+    {currentTocPath}
+    {prefetchPageNum}
+    bind:highlightPageNum
+    bind:isDragging
+    on:fileselect={(e) => loadPdfFile(e.detail)}
+    on:updateActiveRange={handleUpdateActiveRange}
+    on:togglePreview={togglePreviewMode}
+    on:export={exportPDF}
+    on:openChapterExport={openChapterExportModal}
+    on:openRecognitionIgnore={openRecognitionIgnoreEditor}
+    on:recognitionIgnoreRegionsChange={(e) => (recognitionIgnoreRegions = e.detail)}
   />
+</div>
 
-  <Footer />
+<RecognitionIgnoreEditor
+  bind:this={recognitionIgnoreEditor}
+  pdfInstance={originalPdfInstance}
+  {tocRanges}
+  {tocSelectionPageNumbers}
+  ignoreRegions={recognitionIgnoreRegions}
+  totalPages={originalPdfInstance?.numPages || pdfState.totalPages}
+  on:change={(e) => (recognitionIgnoreRegions = e.detail)}
+/>
 
-  <SeoJsonLd title={$t('meta.title')} />
+<Footer />
 
-  <AiLoadingModal
-    {isAiLoading}
-    {tocRanges}
-    {aiProgress}
-    {isReadOnDevice}
-    on:useKey={stopForApiKey}
-  />
+<SeoJsonLd title={$t('meta.title')} />
 
-  <OffsetModal
-    bind:showOffsetModal
-    bind:offsetPreviewPageNum
-    {firstTocItem}
-    totalPages={pdfState.totalPages}
-    on:confirm={handleOffsetConfirm}
-    on:skip={handleOffsetSkip}
-  />
+<AiLoadingModal
+  {isAiLoading}
+  {tocRanges}
+  {aiProgress}
+  {isReadOnDevice}
+  on:useKey={stopForApiKey}
+/>
 
-  <HelpModal bind:showHelpModal />
+<OffsetModal
+  bind:showOffsetModal
+  bind:offsetPreviewPageNum
+  {firstTocItem}
+  totalPages={pdfState.totalPages}
+  on:confirm={handleOffsetConfirm}
+  on:skip={handleOffsetSkip}
+/>
 
-  <ChapterExportModal
-    bind:showChapterExportModal
-    bind:selectedChapterIds={selectedChapterExportIds}
-    bind:exportMode={chapterExportMode}
-    chapters={chapterExportItems}
-    on:confirm={exportSelectedChapters}
-  />
+<HelpModal bind:showHelpModal />
 
-  <StarRequestModal bind:show={showStarRequestModal} />
-{/if}
+<ChapterExportModal
+  bind:showChapterExportModal
+  bind:selectedChapterIds={selectedChapterExportIds}
+  bind:exportMode={chapterExportMode}
+  chapters={chapterExportItems}
+  on:confirm={exportSelectedChapters}
+/>
+
+<StarRequestModal bind:show={showStarRequestModal} />
 
 <svelte:window on:beforeunload={handleBeforeUnload} on:keydown={handleGlobalKeydown} />
 
